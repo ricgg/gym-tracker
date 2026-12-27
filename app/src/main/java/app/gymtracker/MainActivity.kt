@@ -1,6 +1,7 @@
 package app.gymtracker
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gymtracker.timer.OPEN_SESSION
 import app.gymtracker.ui.*
 
 private val TABS = listOf(
@@ -31,10 +33,21 @@ private val TABS = listOf(
 class MainActivity : ComponentActivity() {
     private val nav: Nav by viewModels()
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openSession(intent)
+    }
+
+    /** From a notification: straight to the session. */
+    private fun openSession(intent: Intent?) {
+        if (intent?.action == OPEN_SESSION) nav.sessionOpen = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as GymApp
         app.rest.dropStale()
+        if (savedInstanceState == null) openSession(intent)
         setContent {
             val prefs by app.store.prefs.collectAsStateWithLifecycle()
             val dark = isDark(prefs.dark)

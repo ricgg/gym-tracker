@@ -279,7 +279,7 @@ private fun Column1(text: String, modifier: Modifier) = Text(text, modifier, fon
 
 @Composable
 private fun NoteLine(text: String, sticky: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp).clip(RoundedCornerShape(8.dp))
+    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp).clip(RoundedCornerShape(14.dp))
         .background(if (sticky) Color(0x33F5C542) else MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick).padding(10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -310,7 +310,7 @@ private fun SetRow(
         ) {
             Box(Modifier.width(46.dp)) {
                 Text(
-                    set.type.letter ?: "$number", Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { menu = true }.padding(vertical = 9.dp),
+                    set.type.letter ?: "$number", Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { menu = true }.padding(vertical = 9.dp),
                     color = setTypeColor[set.type] ?: Color.Unspecified, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                 )
                 DropdownMenu(menu, { menu = false }) {
@@ -332,7 +332,7 @@ private fun SetRow(
             }
             Text(
                 previous?.let { describeSet(exercise, it) } ?: "—",
-                Modifier.weight(1.15f).clip(RoundedCornerShape(8.dp)).clickable(enabled = previous != null) { onUsePrevious(previous!!) }.padding(vertical = 8.dp),
+                Modifier.weight(1.15f).clip(RoundedCornerShape(14.dp)).clickable(enabled = previous != null) { onUsePrevious(previous!!) }.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             fields.forEach { field ->
@@ -340,9 +340,9 @@ private fun SetRow(
                 val value = set.read(field)
                 val shown = if (active && typed != null && field != Field.TIME) typed else field.text(value)
                 Box(
-                    Modifier.weight(1f).padding(horizontal = 4.dp).height(38.dp).clip(RoundedCornerShape(8.dp))
+                    Modifier.weight(1f).padding(horizontal = 4.dp).height(38.dp).clip(RoundedCornerShape(14.dp))
                         .background(if (set.done && ticks) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
-                        .then(if (active) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier)
+                        .then(if (active) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)) else Modifier)
                         .clickable { onFocus(field) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -354,7 +354,7 @@ private fun SetRow(
                 }
             }
             if (ticks) Box(
-                Modifier.width(48.dp).height(38.dp).padding(horizontal = 4.dp).clip(RoundedCornerShape(8.dp))
+                Modifier.width(48.dp).height(38.dp).padding(horizontal = 4.dp).clip(RoundedCornerShape(14.dp))
                     .background(if (set.done) Green else MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onTick),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Default.Check, if (set.done) "Serie hecha" else "Marcar serie", tint = if (set.done) Color.White else MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -372,7 +372,7 @@ private fun RestLine(set: SetEntry, rest: Rest?, onRunning: () -> Unit, onPick: 
         val left = rest.left(now(200))
         if (left > 0) {
             val share = (left.toFloat() / rest.totalMs).coerceIn(0f, 1f)
-            Box(Modifier.fillMaxWidth().padding(14.dp, 5.dp).height(34.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onRunning), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(14.dp, 5.dp).height(34.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onRunning), contentAlignment = Alignment.Center) {
                 Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(share).background(MaterialTheme.colorScheme.primary))
                 Text((if (rest.pausedLeft != null) "En pausa · " else "") + formatClock((left + 999) / 1000), color = if (share > .55f) Color.White else MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
             }
@@ -386,7 +386,7 @@ private fun RestLine(set: SetEntry, rest: Rest?, onRunning: () -> Unit, onPick: 
         Text(restText(set.restSec), Modifier.padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
         HorizontalDivider(Modifier.weight(1f), 3.dp, color)
     }
-    if (choosing) Choose("Descanso tras la serie", REST_CHOICES, set.restSec, ::restText, { choosing = false }, onPick)
+    if (choosing) Choose("Descanso tras la serie", REST_CHOICES, set.restSec, ::restText, { choosing = false }, onPick = onPick)
 }
 
 @Composable

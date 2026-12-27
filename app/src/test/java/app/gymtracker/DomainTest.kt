@@ -172,4 +172,34 @@ class EditTest {
         assertEquals(31L, both.editSet(12) { it.copy(done = true) }.nextUp(1)!!.second.uid)
         assertNull(both.editSet(12) { it.copy(done = true) }.editSet(31) { it.copy(done = true) }.nextUp(3))
     }
+
+    @Test fun `a session takes its template's icon and colour`() {
+        val template = live().copy(kind = Kind.TEMPLATE, icon = "chest", color = 0xFFEF5350)
+        assertEquals("chest" to 0xFFEF5350, template.restarted(Kind.ACTIVE, 0, 9).let { it.icon to it.color })
+    }
+
+    @Test fun `the streak counts days in a row and survives until today ends`() {
+        val today = LocalDate.of(2026, 12, 28)
+        fun ago(vararg days: Long) = days.map { today.minusDays(it) }.toSet()
+        assertEquals(Streak(0, 0), streak(emptySet(), today))
+        assertEquals(Streak(3, 3), streak(ago(0, 1, 2), today))
+        assertEquals(Streak(2, 2), streak(ago(1, 2), today))
+        assertEquals(Streak(0, 4), streak(ago(2, 3, 4, 5), today))
+        assertEquals(Streak(1, 3), streak(ago(0, 2, 3, 4), today))
+    }
+
+    @Test fun `the examples and their exercises exist`() {
+        val templates = app.gymtracker.data.seedTemplates(1)
+        val run = app.gymtracker.data.seedExercises.single { it.name == "Correr" }
+        assertEquals(run.id, templates.single { it.name == "Cardio" }.exercises.single().exerciseId)
+        assertEquals(app.gymtracker.data.seedExercises.size, app.gymtracker.data.seedExercises.map { it.name }.toSet().size)
+    }
+
+    @Test fun `a day keeps one weight`() {
+        val today = LocalDate.of(2026, 12, 5)
+        val saved = listOf(Reading(4, Measure.WEIGHT, 81.0, at(5, 7)))
+        assertEquals(Reading(4, Measure.WEIGHT, 80.5, at(5, 7)), weightFor(today, 80.5, saved, at(5, 20), MADRID))
+        assertEquals(Reading(0, Measure.WEIGHT, 80.5, at(5, 20)), weightFor(today, 80.5, emptyList(), at(5, 20), MADRID))
+        assertEquals(Reading(0, Measure.WEIGHT, 82.0, at(4, 8)), weightFor(today.minusDays(1), 82.0, saved, at(5, 20), MADRID))
+    }
 }

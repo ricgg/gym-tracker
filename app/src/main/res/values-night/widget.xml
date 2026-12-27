@@ -1,0 +1,6 @@
+<resources>
+    <color name="widget_card">#171D2A</color>
+    <color name="widget_text">#FFFFFF</color>
+    <color name="widget_muted">#94A6BA</color>
+    <color name="widget_step">#24344A</color>
+</resources>

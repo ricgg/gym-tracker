@@ -107,11 +107,13 @@ fun WorkoutHeader(workout: Workout, subtitle: String, onChange: (Workout) -> Uni
     var dialog by remember { mutableStateOf<String?>(null) }
     Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (workout.icon != null) BadgeIcon(workout.icon, workout.color, modifier = Modifier.padding(end = 12.dp).clickable { dialog = "icon" })
             Text(workout.name, Modifier.weight(1f).clickable { dialog = "name" }, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Default.MoreHoriz, "Opciones del entrenamiento", tint = MaterialTheme.colorScheme.primary) }
                 DropdownMenu(menu, { menu = false }) {
                     MenuItem("Cambiar nombre", Icons.Default.Edit) { menu = false; dialog = "name" }
+                    if (workout.kind == Kind.TEMPLATE) MenuItem(if (workout.icon == null) "Poner icono" else "Icono y color", Icons.Default.Palette) { menu = false; dialog = "icon" }
                     if (workout.kind != Kind.TEMPLATE) MenuItem("Ajustar inicio y fin", Icons.Default.Schedule) { menu = false; dialog = "times" }
                     MenuItem(if (workout.note.isEmpty()) "Añadir nota" else "Editar nota", Icons.Default.Description) { menu = false; dialog = "note" }
                 }
@@ -123,6 +125,7 @@ fun WorkoutHeader(workout: Workout, subtitle: String, onChange: (Workout) -> Uni
     when (dialog) {
         "name" -> TextPrompt("Nombre", workout.name, onDismiss = { dialog = null }) { onChange(workout.copy(name = it)) }
         "note" -> TextPrompt("Nota", workout.note, singleLine = false, allowEmpty = true, onDismiss = { dialog = null }) { onChange(workout.copy(note = it)) }
+        "icon" -> BadgeDialog(workout.icon, workout.color, { dialog = null }) { icon, color -> onChange(workout.copy(icon = icon, color = color)) }
         "times" -> TimesDialog(workout, { dialog = null }, onChange)
     }
 }
@@ -245,12 +248,23 @@ fun SummaryScreen(id: Long) {
     val history by app.store.history.collectAsStateWithLifecycle()
     val templates by app.store.templates.collectAsStateWithLifecycle()
     val workout = history.firstOrNull { it.id == id }
+    val context = LocalContext.current
     var asked by remember { mutableStateOf(false) }
+    val fresh = remember { nav.celebrated != id }
+    // The question about the template waits until the party has been seen.
+    var settled by remember { mutableStateOf(!fresh) }
+    LaunchedEffect(id) {
+        if (!fresh) return@LaunchedEffect
+        nav.celebrated = id
+        if (app.store.prefs.value.sounds) playChime(context)
+        kotlinx.coroutines.delay(CELEBRATION_MS)
+        settled = true
+    }
     Page("", nav::back) { padding ->
         if (workout == null) return@Page
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             item {
-                Row(verticalAlignment = Alignment.Bottom) { listOf(40, 64, 40).forEach { Icon(Icons.Default.Star, null, Modifier.size(it.dp), tint = Color(0xFFF8C630)) } }
+                Stars(fresh)
                 Spacer(Modifier.height(12.dp))
                 Text("¡Enhorabuena!", fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Muted("Este es tu entrenamiento número ${history.size}")
@@ -258,13 +272,14 @@ fun SummaryScreen(id: Long) {
                 WorkoutCard(workout, history) { nav.back(); nav.go(Screen.WorkoutDetail(id)) }
             }
         }
+        if (fresh) Confetti()
         val template = templates.firstOrNull { it.id == workout.templateId }
-        if (!asked) {
+        if (!asked && settled) {
             if (template == null) Confirm("¿Guardar como plantilla?", "Así podrás repetir este entrenamiento cuando quieras.", "Guardar", onDismiss = { asked = true }) {
                 app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null)) }
             }
             else if (differs(template, workout)) Confirm("¿Actualizar «${template.name}»?", "Hoy has hecho otras series, pesos o ejercicios. La plantilla puede quedarse con los de hoy.", "Actualizar", onDismiss = { asked = true }) {
-                app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null).copy(id = template.id, name = template.name, note = template.note, folderId = template.folderId)) }
+                app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null).copy(id = template.id, name = template.name, note = template.note, folderId = template.folderId, icon = template.icon, color = template.color)) }
             }
         }
     }

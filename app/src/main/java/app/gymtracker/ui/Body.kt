@@ -10,7 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
@@ -19,9 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -51,6 +48,7 @@ fun MeasuresTab() {
     val weight = remember(readings) { measureSeries(readings.filter { it.measure == Measure.WEIGHT }) }
     Page("Medidas") { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+            item { Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text("Tu peso", fontWeight = FontWeight.SemiBold); WeightEntry() } }
             item { MiniChart("Peso", weight, "kg", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), onExpand = { nav.go(Screen.Chart("measure:WEIGHT")) }) }
             Measure.entries.groupBy { it.part }.forEach { (part, measures) ->
                 if (part) item { Heading("Partes del cuerpo", Modifier.padding(16.dp, 20.dp, 16.dp, 8.dp)) }
@@ -197,10 +195,11 @@ fun ProfileTab() {
     fun remove(widget: String) = app.store.setPrefs { it.copy(widgets = it.widgets - widget) }
     Page("Perfil", actions = { IconButton({ nav.go(Screen.Settings) }) { Icon(Icons.Default.Settings, "Ajustes") } }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item { StreakCard(history) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Stat("${history.size}", "entrenamientos")
-                    Stat("${weekStreak(history)}", "semanas seguidas")
+                    Stat("${remember(history) { history.count { monday(dayOf(it.startedAt)) == monday(LocalDate.now()) } }}", "esta semana")
                     Stat("${formatNumber(remember(history, exercises) { history.sumOf { workoutVolume(it, exercises) } } / 1000, 1)} t", "levantadas")
                 }
             }
@@ -230,14 +229,6 @@ private fun Stat(value: String, label: String) = Column(horizontalAlignment = Al
 }
 
 private fun monday(day: LocalDate) = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-
-/** Weeks in a row with a session; this week only adds, as it isn't over. */
-private fun weekStreak(history: List<Workout>): Int {
-    val weeks = history.map { monday(dayOf(it.startedAt)) }.toSet()
-    val current = monday(LocalDate.now())
-    val before = generateSequence(current.minusWeeks(1)) { it.minusWeeks(1) }.takeWhile { it in weeks }.count()
-    return before + if (current in weeks) 1 else 0
-}
 
 @Composable
 private fun AddWidget(current: Set<String>, exercises: Map<Long, Exercise>, history: List<Workout>, onPick: (String?) -> Unit) {
@@ -270,28 +261,12 @@ private fun WeeksCard(history: List<Workout>, close: @Composable RowScope.() -> 
             val count = counts[week] ?: 0
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (count > 0) "$count" else "", fontSize = 12.sp)
-                Box(Modifier.fillMaxWidth().height((100f * count / top).coerceAtLeast(3f).dp).clip(MaterialTheme.shapes.extraSmall).background(if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
+                Box(Modifier.fillMaxWidth().height((100f * count / top).coerceAtLeast(3f).dp).clip(RoundedCornerShape(7.dp)).background(if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
                 Text("${week.dayOfMonth}/${week.monthValue}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
     }
 }
-
-/** x, y, width, height on a 100 × 210 figure; mirrored for the other side unless centred. */
-private class Shape(val part: BodyPart?, val x: Float, val y: Float, val w: Float, val h: Float, val centred: Boolean = false)
-
-private val FRONT = listOf(
-    Shape(null, 40f, 2f, 20f, 24f, true), Shape(null, 45f, 26f, 10f, 8f, true),
-    Shape(BodyPart.SHOULDERS, 20f, 35f, 14f, 15f), Shape(BodyPart.CHEST, 35f, 36f, 14.5f, 19f), Shape(BodyPart.BICEPS, 17f, 52f, 11f, 23f),
-    Shape(BodyPart.FOREARMS, 13f, 77f, 10f, 26f), Shape(BodyPart.CORE, 37f, 57f, 26f, 38f, true),
-    Shape(BodyPart.QUADS, 33f, 98f, 16f, 48f), Shape(BodyPart.CALVES, 35f, 152f, 11f, 42f),
-)
-private val BACKSIDE = listOf(
-    Shape(null, 40f, 2f, 20f, 24f, true), Shape(null, 45f, 26f, 10f, 8f, true),
-    Shape(BodyPart.SHOULDERS, 20f, 35f, 14f, 15f), Shape(BodyPart.BACK, 35f, 36f, 14.5f, 48f), Shape(BodyPart.TRICEPS, 17f, 52f, 11f, 23f),
-    Shape(BodyPart.FOREARMS, 13f, 77f, 10f, 26f), Shape(BodyPart.GLUTES, 33f, 87f, 16f, 20f),
-    Shape(BodyPart.HAMSTRINGS, 33f, 109f, 16f, 38f), Shape(BodyPart.CALVES, 35f, 152f, 11f, 42f),
-)
 
 @Composable
 private fun MusclesCard(history: List<Workout>, exercises: Map<Long, Exercise>, close: @Composable RowScope.() -> Unit) = Panel {
@@ -300,18 +275,13 @@ private fun MusclesCard(history: List<Workout>, exercises: Map<Long, Exercise>, 
     val top = (sets.filterKeys { it != BodyPart.CARDIO && it != BodyPart.FULL_BODY }.values.maxOrNull() ?: 0).coerceAtLeast(1)
     val idle = MaterialTheme.colorScheme.outlineVariant
     Row(verticalAlignment = Alignment.CenterVertically) { Text("Músculos trabajados", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); close() }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7, 30, 90).forEach { FilterChip(days == it, { days = it }, { Text("$it días") }) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7, 30, 90).forEach { FilterChip(days == it, { days = it }, { Text("$it días") }, shape = RoundedCornerShape(13.dp)) } }
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf(FRONT, BACKSIDE).forEach { figure ->
             Canvas(Modifier.weight(1f).aspectRatio(100f / 200f)) {
-                val unit = size.width / 100
-                figure.forEach { s ->
-                    val count = sets[s.part] ?: 0
-                    val color = if (count == 0) idle else lerp(Color(0xFFFFC27A), Color(0xFFE8453C), count.toFloat() / top)
-                    val round = CornerRadius(minOf(s.w, s.h) * unit * .45f)
-                    val shape = Size(s.w * unit, s.h * unit)
-                    drawRoundRect(color, Offset(s.x * unit, s.y * unit), shape, round)
-                    if (!s.centred) drawRoundRect(color, Offset((100 - s.x - s.w) * unit, s.y * unit), shape, round)
+                drawFigure(figure, size.width / 100) { part ->
+                    val count = sets[part] ?: 0
+                    if (count == 0) idle else lerp(Color(0xFFFFC27A), Color(0xFFE8453C), count.toFloat() / top)
                 }
             }
         }
@@ -351,6 +321,7 @@ fun SettingsScreen() {
             Section("Entrenamiento")
             SwitchRow("Descanso automático", "Empieza al marcar una serie", prefs.autoRest) { on -> app.store.setPrefs { it.copy(autoRest = on) } }
             SwitchRow("Pantalla encendida", "Mientras la sesión está abierta", prefs.keepScreenOn) { on -> app.store.setPrefs { it.copy(keepScreenOn = on) } }
+            SwitchRow("Efectos de sonido", "Al terminar un entrenamiento, con el volumen multimedia", prefs.sounds) { on -> app.store.setPrefs { it.copy(sounds = on) } }
             SwitchRow("Confirmar al eliminar series", null, prefs.confirmDeleteSet) { on -> app.store.setPrefs { it.copy(confirmDeleteSet = on) } }
             Option("Serie anterior", if (prefs.previousFromTemplate) "Misma plantilla" else "Cualquier entrenamiento") { dialog = "previous" }
             Option("Discos disponibles", prefs.plates.joinToString(" · ") { formatNumber(it) }) { dialog = "plates" }

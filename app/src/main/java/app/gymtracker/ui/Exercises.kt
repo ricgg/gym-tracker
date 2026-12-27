@@ -3,7 +3,7 @@ package app.gymtracker.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -49,9 +49,9 @@ private fun ExerciseList(chosen: Set<Long>, modifier: Modifier, onClick: (Exerci
             trailingIcon = if (query.isEmpty()) null else ({ IconButton({ query = "" }) { Icon(Icons.Default.Close, "Borrar") } }),
         )
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(part != null, { dialog = "part" }, { Text(part?.label ?: "Músculo") })
-            FilterChip(category != null, { dialog = "category" }, { Text(category?.label ?: "Material") })
-            FilterChip(byUse, { byUse = !byUse }, { Text("Más usados") })
+            FilterChip(part != null, { dialog = "part" }, { Text(part?.label ?: "Músculo") }, leadingIcon = { BadgeIcon(part?.let(::badgeOf) ?: "body", HIGHLIGHT, 24.dp) }, shape = RoundedCornerShape(13.dp))
+            FilterChip(category != null, { dialog = "category" }, { Text(category?.label ?: "Material") }, leadingIcon = { BadgeIcon(category?.let(::badgeOf) ?: "dumbbell", HIGHLIGHT, 24.dp) }, shape = RoundedCornerShape(13.dp))
+            FilterChip(byUse, { byUse = !byUse }, { Text("Más usados") }, shape = RoundedCornerShape(13.dp))
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
             if (shown.isEmpty()) item { Empty("Sin resultados", "Puedes crear el ejercicio con el botón +.") }
@@ -61,9 +61,8 @@ private fun ExerciseList(chosen: Set<Long>, modifier: Modifier, onClick: (Exerci
                     Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background).clickable { onClick(exercise) }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(38.dp).clip(CircleShape).background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                        if (selected) Icon(Icons.Default.Check, "Elegido", tint = MaterialTheme.colorScheme.onPrimary) else Text(exercise.name.take(1), fontWeight = FontWeight.SemiBold)
-                    }
+                    if (selected) Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Icon(Icons.Default.Check, "Elegido", tint = MaterialTheme.colorScheme.onPrimary) }
+                    else BadgeIcon(badgeOf(exercise.bodyPart), HIGHLIGHT, 44.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(exercise.name)
@@ -75,8 +74,8 @@ private fun ExerciseList(chosen: Set<Long>, modifier: Modifier, onClick: (Exerci
         }
     }
     when (dialog) {
-        "part" -> Choose("Músculo", listOf<BodyPart?>(null) + BodyPart.entries, part, { it?.label ?: "Todos" }, { dialog = null }) { part = it }
-        "category" -> Choose("Material", listOf<Category?>(null) + Category.entries, category, { it?.label ?: "Todo" }, { dialog = null }) { category = it }
+        "part" -> Choose("Músculo", listOf<BodyPart?>(null) + BodyPart.entries, part, { it?.label ?: "Todos" }, { dialog = null }, { it?.let(::badgeOf) }) { part = it }
+        "category" -> Choose("Material", listOf<Category?>(null) + Category.entries, category, { it?.label ?: "Todo" }, { dialog = null }, { it?.let(::badgeOf) }) { category = it }
     }
 }
 
@@ -99,8 +98,8 @@ fun ExercisePicker(single: Boolean, onBack: () -> Unit, onPick: (List<Long>, Boo
         Box(Modifier.padding(padding).fillMaxSize()) {
             ExerciseList(chosen.toSet(), Modifier) { if (single) onPick(listOf(it.id), false) else chosen = if (it.id in chosen) chosen - it.id else chosen + it.id }
             if (chosen.isNotEmpty()) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (chosen.size > 1) ElevatedButton({ onPick(chosen, true) }, Modifier.weight(1f).height(50.dp)) { Text("Superserie") }
-                Button({ onPick(chosen, false) }, Modifier.weight(1f).height(50.dp)) { Text("Añadir (${chosen.size})") }
+                if (chosen.size > 1) ElevatedButton({ onPick(chosen, true) }, Modifier.weight(1f).height(50.dp), shape = MaterialTheme.shapes.small) { Text("Superserie") }
+                Button({ onPick(chosen, false) }, Modifier.weight(1f).height(50.dp), shape = MaterialTheme.shapes.small) { Text("Añadir (${chosen.size})") }
             }
         }
     }
@@ -135,8 +134,8 @@ fun ExerciseFormScreen(id: Long?, onBack: () -> Unit, onSaved: (Long) -> Unit) {
         }
     }
     when (dialog) {
-        "part" -> Choose("Músculo", BodyPart.entries, part, { it.label }, { dialog = null }) { part = it }
-        "category" -> Choose("Tipo", Category.entries, category, { it.label }, { dialog = null }) { category = it }
+        "part" -> Choose("Músculo", BodyPart.entries, part, { it.label }, { dialog = null }, ::badgeOf) { part = it }
+        "category" -> Choose("Tipo", Category.entries, category, { it.label }, { dialog = null }, ::badgeOf) { category = it }
     }
 }
 

@@ -27,6 +27,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 val SPANISH: Locale = Locale.forLanguageTag("es-ES")
+/** Marks the muscle in small body icons. */
+const val HIGHLIGHT = 0xFF35A7FF
 val Green = Color(0xFF2ECC71)
 
 private val dark = darkColorScheme(
@@ -46,11 +48,20 @@ private val light = lightColorScheme(
     secondaryContainer = Color(0xFFE3F2FE), onSecondaryContainer = Color(0xFF0B4A7D), error = Color(0xFFE03E4C),
 )
 
+/** Well rounded, a step short of a pill. */
+private val shapes = Shapes(
+    extraSmall = RoundedCornerShape(18.dp), small = RoundedCornerShape(18.dp), medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(30.dp),
+)
+
 @Composable
 fun isDark(setting: Boolean?): Boolean = setting ?: isSystemInDarkTheme()
 
 @Composable
-fun GymTheme(darkTheme: Boolean, content: @Composable () -> Unit) = MaterialTheme(colorScheme = if (darkTheme) dark else light) {
+fun GymColors(darkTheme: Boolean, content: @Composable () -> Unit) = MaterialTheme(colorScheme = if (darkTheme) dark else light, shapes = shapes, content = content)
+
+@Composable
+fun GymTheme(darkTheme: Boolean, content: @Composable () -> Unit) = GymColors(darkTheme) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
 }
 
@@ -96,14 +107,14 @@ fun Page(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowSc
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+    modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(16.dp),
     content = content,
 )
 
 @Composable
 fun Muted(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
-    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 
 @Composable
 fun Heading(text: String, modifier: Modifier = Modifier) = Text(text, modifier, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
@@ -148,7 +159,7 @@ fun TextPrompt(title: String, initial: String, label: String = "", number: Boole
 }
 
 @Composable
-fun <T> Choose(title: String, options: List<T>, selected: T?, label: (T) -> String, onDismiss: () -> Unit, onPick: (T) -> Unit) = AlertDialog(
+fun <T> Choose(title: String, options: List<T>, selected: T?, label: (T) -> String, onDismiss: () -> Unit, badge: ((T) -> String?)? = null, onPick: (T) -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text(title) },
     text = {
@@ -157,6 +168,7 @@ fun <T> Choose(title: String, options: List<T>, selected: T?, label: (T) -> Stri
                 Row(Modifier.fillMaxWidth().clickable { onDismiss(); onPick(option) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(option == selected, null)
                     Spacer(Modifier.width(12.dp))
+                    if (badge != null) Box(Modifier.width(50.dp)) { BadgeIcon(badge(option), HIGHLIGHT, 38.dp) }
                     Text(label(option))
                 }
             }

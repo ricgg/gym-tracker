@@ -18,6 +18,11 @@ android {
         versionName = "0.1.0"
     }
     buildTypes {
+        debug {
+            // Installs beside the real app, with its own data.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -89,7 +89,7 @@ fun Workout.finished(at: Long): Workout = copy(
 /** The same exercises and sets, unticked, as a template or a new session. */
 fun Workout.restarted(kind: Kind, at: Long, templateId: Long?): Workout = Workout(
     kind = kind, name = name, note = if (kind == Kind.TEMPLATE) note else "", startedAt = at, templateId = templateId,
-    folderId = if (kind == Kind.TEMPLATE) folderId else null,
+    folderId = if (kind == Kind.TEMPLATE) folderId else null, icon = icon, color = color,
     exercises = exercises.map { e -> e.copy(uid = newUid(), sets = e.sets.map { it.copy(uid = newUid(), done = false, rpe = null) }) },
 )
 

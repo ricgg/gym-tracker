@@ -103,6 +103,9 @@ data class Workout(
     val endedAt: Long? = null,
     val folderId: Long? = null,
     val templateId: Long? = null,
+    /** A `Badge` id and an ARGB colour, both optional; a session takes its template's. */
+    val icon: String? = null,
+    val color: Long? = null,
     /** The user's body weight then, for exercises that lift it. */
     val bodyweight: Double? = null,
     val exercises: List<ExerciseEntry> = emptyList(),

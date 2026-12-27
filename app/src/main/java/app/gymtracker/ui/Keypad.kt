@@ -79,7 +79,7 @@ fun PadSurface(content: @Composable ColumnScope.() -> Unit) =
 
 @Composable
 private fun RowScope.Key(onClick: () -> Unit, weight: Float = 1f, color: Color = Color.Transparent, content: @Composable BoxScope.() -> Unit) =
-    Box(Modifier.weight(weight).height(52.dp).padding(3.dp).clip(RoundedCornerShape(8.dp)).background(color).clickable(onClick = onClick), contentAlignment = Alignment.Center, content = content)
+    Box(Modifier.weight(weight).height(52.dp).padding(3.dp).clip(RoundedCornerShape(17.dp)).background(color).clickable(onClick = onClick), contentAlignment = Alignment.Center, content = content)
 
 @Composable
 private fun White(text: String, size: Int = 21) = Text(text, color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Medium, maxLines = 1)

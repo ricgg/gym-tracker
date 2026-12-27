@@ -23,6 +23,8 @@ class Nav : ViewModel() {
     var tab by mutableIntStateOf(2)
     val stack = mutableStateListOf<Screen>()
     var sessionOpen by mutableStateOf(false)
+    /** The session whose end was already celebrated, so coming back to its summary is quiet. */
+    var celebrated = 0L
 
     fun go(screen: Screen) { stack += screen }
     fun back() { stack.removeLastOrNull() }

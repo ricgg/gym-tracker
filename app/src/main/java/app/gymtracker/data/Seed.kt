@@ -110,7 +110,7 @@ Swing con kettlebell|FULL_BODY|OTHER|El impulso sale de la cadera, no de los bra
 Thruster|FULL_BODY|BARBELL|Sentadilla frontal que acaba en press sobre la cabeza.
 Burpees|FULL_BODY|REPS|Al suelo, flexión, arriba y salto.
 Cinta de correr|CARDIO|CARDIO|Mantén un ritmo que puedas sostener.
-Correr al aire libre|CARDIO|CARDIO|Apunta distancia y tiempo.
+Correr|CARDIO|CARDIO|Apunta los kilómetros y el tiempo. Para series, añade una por cada tramo.
 Caminar|CARDIO|CARDIO|Paso vivo y brazos sueltos.
 Bicicleta|CARDIO|CARDIO|Rodilla casi estirada abajo.
 Bicicleta estática|CARDIO|CARDIO|Ajusta el sillín a la altura de la cadera.
@@ -129,16 +129,19 @@ val seedExercises: List<Exercise> = CATALOGUE.trim().lines().mapIndexed { i, lin
     Exercise(i + 1L, name, body, Category.valueOf(category), how, restSec = if (isolation) 90 else 120)
 }
 
+private class Example(val name: String, val icon: String, val color: Long, val plan: List<Pair<String, Int>>)
+
 private val EXAMPLES = listOf(
-    "Cuerpo entero A" to listOf("Sentadilla (barra)" to 5, "Press de banca (barra)" to 5, "Remo con barra" to 5),
-    "Cuerpo entero B" to listOf("Sentadilla (barra)" to 5, "Press militar (barra)" to 5, "Peso muerto" to 1),
-    "Empuje" to listOf("Press de banca (barra)" to 4, "Press de hombros (mancuernas)" to 3, "Press inclinado (mancuernas)" to 3, "Elevaciones laterales (mancuernas)" to 3, "Extensión de tríceps con cuerda" to 3),
-    "Tirón" to listOf("Dominadas pronas" to 4, "Remo sentado en polea" to 3, "Jalón al pecho" to 3, "Face pull" to 3, "Curl de bíceps (mancuernas)" to 3),
-    "Pierna" to listOf("Sentadilla (barra)" to 4, "Peso muerto rumano (barra)" to 3, "Prensa de piernas" to 3, "Curl femoral tumbado" to 3, "Elevación de gemelos de pie" to 4),
+    Example("Cuerpo entero A", "barbell", 0xFF35A7FF, listOf("Sentadilla (barra)" to 5, "Press de banca (barra)" to 5, "Remo con barra" to 5)),
+    Example("Cuerpo entero B", "barbell", 0xFF5C6BC0, listOf("Sentadilla (barra)" to 5, "Press militar (barra)" to 5, "Peso muerto" to 1)),
+    Example("Empuje", "push", 0xFFEF5350, listOf("Press de banca (barra)" to 4, "Press de hombros (mancuernas)" to 3, "Press inclinado (mancuernas)" to 3, "Elevaciones laterales (mancuernas)" to 3, "Extensión de tríceps con cuerda" to 3)),
+    Example("Tirón", "back", 0xFF9B51E0, listOf("Dominadas pronas" to 4, "Remo sentado en polea" to 3, "Jalón al pecho" to 3, "Face pull" to 3, "Curl de bíceps (mancuernas)" to 3)),
+    Example("Pierna", "legs", 0xFF2EBD6B, listOf("Sentadilla (barra)" to 4, "Peso muerto rumano (barra)" to 3, "Prensa de piernas" to 3, "Curl femoral tumbado" to 3, "Elevación de gemelos de pie" to 4)),
+    Example("Cardio", "run", 0xFFF5A623, listOf("Correr" to 1)),
 )
 
-fun seedTemplates(folderId: Long): List<Workout> = EXAMPLES.map { (name, plan) ->
-    Workout(kind = Kind.TEMPLATE, name = name, folderId = folderId, exercises = plan.map { (exercise, sets) ->
+fun seedTemplates(folderId: Long): List<Workout> = EXAMPLES.map { example ->
+    Workout(kind = Kind.TEMPLATE, name = example.name, folderId = folderId, icon = example.icon, color = example.color, exercises = example.plan.map { (exercise, sets) ->
         val found = seedExercises.first { it.name == exercise }
         ExerciseEntry(newUid(), found.id, sets = List(sets) { SetEntry(newUid(), restSec = found.restSec) })
     })

@@ -221,3 +221,19 @@ fun bestSet(exercise: Exercise, entry: ExerciseEntry): SetEntry? = entry.sets.fi
         Fields.TIME -> (it.seconds ?: 0).toDouble()
     }
 }
+
+/** Days trained in a row. */
+data class Streak(val current: Int, val best: Int)
+
+/** Today only adds: until it is over, not having trained yet doesn't break the streak. */
+fun streak(trained: Set<LocalDate>, today: LocalDate): Streak {
+    fun runEndingOn(day: LocalDate) = generateSequence(day) { it.minusDays(1) }.takeWhile { it in trained }.count()
+    val current = runEndingOn(if (today in trained) today else today.minusDays(1))
+    val best = trained.filter { it.plusDays(1) !in trained }.maxOfOrNull(::runEndingOn) ?: 0
+    return Streak(current, best)
+}
+
+/** The reading to save for a day's weight: that day's latest corrected, or a new one (at 8:00 when it isn't today's). */
+fun weightFor(day: LocalDate, kg: Double, weights: List<Reading>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Reading =
+    weights.filter { dayOf(it.at, zone) == day }.maxByOrNull { it.at }?.copy(value = kg)
+        ?: Reading(0, Measure.WEIGHT, kg, if (day == dayOf(now, zone)) now else day.atTime(8, 0).atZone(zone).toInstant().toEpochMilli())

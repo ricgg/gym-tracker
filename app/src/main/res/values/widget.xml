@@ -1,0 +1,19 @@
+<resources>
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_text">#0D1421</color>
+    <color name="widget_muted">#5E6C7A</color>
+    <color name="widget_step">#E3F2FE</color>
+    <style name="WidgetButton">
+        <item name="android:layout_width">46dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/widget_step</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/widget_text</item>
+        <item name="android:textSize">24sp</item>
+    </style>
+    <style name="FloatingTheme" parent="android:Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+    </style>
+</resources>

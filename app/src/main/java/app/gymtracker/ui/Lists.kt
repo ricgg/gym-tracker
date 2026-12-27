@@ -99,11 +99,13 @@ private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Wor
     val lines = template.exercises.map { "${it.sets.size} × ${exercises[it.exerciseId]?.name.orEmpty()}" }
     Panel(onClick = { open = true }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (template.icon != null) BadgeIcon(template.icon, template.color, modifier = Modifier.padding(end = 12.dp))
             Text(template.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             Box {
                 IconButton({ menu = true }, Modifier.size(32.dp)) { Icon(Icons.Default.MoreHoriz, "Opciones de ${template.name}", tint = MaterialTheme.colorScheme.primary) }
                 DropdownMenu(menu, { menu = false }) {
                     MenuItem("Editar", Icons.Default.Edit) { menu = false; nav.go(Screen.Edit(template)) }
+                    MenuItem(if (template.icon == null) "Poner icono" else "Icono y color", Icons.Default.Palette) { menu = false; dialog = "icon" }
                     MenuItem("Duplicar", Icons.Default.ContentCopy) { menu = false; app.store.run { save(template.restarted(Kind.TEMPLATE, 0, null).copy(name = "${template.name} (copia)")) } }
                     if (folders.isNotEmpty()) MenuItem("Mover a carpeta", Icons.Default.Folder) { menu = false; dialog = "folder" }
                     MenuItem("Eliminar", Icons.Default.Delete, danger = true) { menu = false; dialog = "delete" }
@@ -123,10 +125,11 @@ private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Wor
                 lines.forEach { Text(it, Modifier.padding(vertical = 4.dp)) }
             }
         },
-        confirmButton = { Button({ open = false; onStart(template) }) { Text("Empezar") } },
+        confirmButton = { Button({ open = false; onStart(template) }, shape = MaterialTheme.shapes.small) { Text("Empezar") } },
         dismissButton = { TextButton({ open = false; nav.go(Screen.Edit(template)) }) { Text("Editar") } },
     )
     when (dialog) {
+        "icon" -> BadgeDialog(template.icon, template.color, { dialog = null }) { icon, color -> app.store.run { save(template.copy(icon = icon, color = color)) } }
         "delete" -> Confirm("¿Eliminar «${template.name}»?", "Los entrenamientos que hiciste con ella se conservan.", "Eliminar", danger = true, { dialog = null }) { app.store.run { deleteWorkout(template.id) } }
         "folder" -> Choose("Mover a", listOf<Folder?>(null) + folders, folders.firstOrNull { it.id == template.folderId }, { it?.name ?: "Mis plantillas" }, { dialog = null }) { app.store.run { save(template.copy(folderId = it?.id)) } }
     }
@@ -137,8 +140,13 @@ fun WorkoutCard(workout: Workout, history: List<Workout>, onClick: () -> Unit) {
     val exercises by LocalApp.current.store.exercises.collectAsStateWithLifecycle()
     val records = remember(workout, history, exercises) { recordsBroken(workout, history, exercises).values.sumOf { it.size } }
     Panel(onClick = onClick) {
-        Text(workout.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-        Muted(millisText(workout.startedAt))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (workout.icon != null) BadgeIcon(workout.icon, workout.color, 42.dp, Modifier.padding(end = 12.dp))
+            Column {
+                Text(workout.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Muted(millisText(workout.startedAt))
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Row {
             Text("Series", Modifier.weight(1.6f), fontWeight = FontWeight.Medium, fontSize = 14.sp)
@@ -194,7 +202,8 @@ fun HistoryTab() {
 private fun monthTitle(month: YearMonth) =
     month.month.getDisplayName(TextStyle.FULL_STANDALONE, SPANISH).replaceFirstChar { it.uppercase(SPANISH) } + if (month.year == LocalDate.now().year) "" else " ${month.year}"
 
-/** Trained days in green; a tap shows what was done that day. */
+/** Every month, with the trained days in green; only those can be tapped, and what was done then pops up. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen() {
     val nav = LocalNav.current
@@ -204,31 +213,35 @@ fun CalendarScreen() {
     val current = YearMonth.now()
     val first = days.keys.minOrNull()?.let(YearMonth::from)?.takeIf { it < current.minusMonths(11) } ?: current.minusMonths(11)
     val months = remember(first, current) { generateSequence(current) { it.minusMonths(1) }.takeWhile { it >= first }.toList() }
-    var chosen by remember { mutableStateOf(today.takeIf { it in days } ?: days.keys.maxOrNull() ?: today) }
+    var open by remember { mutableStateOf<LocalDate?>(null) }
     Page("Calendario", nav::back) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.SHORT, SPANISH).uppercase(SPANISH), Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
-            }
-            LazyColumn(Modifier.weight(1.25f), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                items(months, key = { it.toString() }) { month -> Month(month, days.keys, chosen, today) { chosen = it } }
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.SHORT, SPANISH).uppercase(SPANISH), Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val done = days[chosen].orEmpty()
-                item { Heading(millisText(chosen.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), "EEEE, d 'de' MMMM")) }
-                if (done.isEmpty()) item { Muted("Ese día no entrenaste.") }
-                items(done, key = { it.id }) { w -> WorkoutCard(w, history) { nav.go(Screen.WorkoutDetail(w.id)) } }
+            LazyColumn(Modifier.weight(1f), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                items(months, key = { it.toString() }) { month -> Month(month, days.keys, today) { open = it } }
+            }
+        }
+    }
+    open?.let { day ->
+        ModalBottomSheet({ open = null }, containerColor = MaterialTheme.colorScheme.background) {
+            LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { Heading(dayTitle(day)) }
+                items(days[day].orEmpty(), key = { it.id }) { w -> WorkoutCard(w, history) { open = null; nav.go(Screen.WorkoutDetail(w.id)) } }
             }
         }
     }
 }
 
+private fun dayTitle(day: LocalDate) = java.time.format.DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", SPANISH).format(day).replaceFirstChar { it.uppercase(SPANISH) }
+
 @Composable
-private fun Month(month: YearMonth, trained: Set<LocalDate>, chosen: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) = Column(Modifier.padding(bottom = 14.dp)) {
+private fun Month(month: YearMonth, trained: Set<LocalDate>, today: LocalDate, onOpen: (LocalDate) -> Unit) = Column(Modifier.padding(bottom = 18.dp)) {
     val count = trained.count { YearMonth.from(it) == month }
-    Row(Modifier.padding(vertical = 6.dp)) {
-        Text(monthTitle(month), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+    Row(Modifier.padding(vertical = 8.dp)) {
+        Text(monthTitle(month), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         if (count > 0) Muted(if (count == 1) "1 día" else "$count días")
     }
     val blanks = month.atDay(1).dayOfWeek.value - 1
@@ -236,16 +249,17 @@ private fun Month(month: YearMonth, trained: Set<LocalDate>, chosen: LocalDate, 
         Row {
             repeat(7) { i ->
                 val day = week.getOrNull(i)
-                Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
+                val done = day in trained
+                Box(Modifier.weight(1f).height(52.dp), contentAlignment = Alignment.Center) {
                     if (day != null) Box(
-                        Modifier.size(38.dp).clip(CircleShape).background(if (day in trained) Green else Color.Transparent)
-                            .then(if (day == chosen) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else if (day == today) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
-                            .clickable(enabled = day <= today) { onPick(day) },
+                        Modifier.size(44.dp).clip(CircleShape).background(if (done) Green else Color.Transparent)
+                            .then(if (day == today) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+                            .then(if (done) Modifier.clickable { onOpen(day) } else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            "${day.dayOfMonth}", fontWeight = if (day in trained) FontWeight.Bold else FontWeight.Normal,
-                            color = if (day in trained) Color.White else if (day > today) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onBackground,
+                            "${day.dayOfMonth}", fontWeight = if (done) FontWeight.Bold else FontWeight.Normal,
+                            color = if (done) Color.White else if (day > today) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onBackground,
                         )
                     }
                 }

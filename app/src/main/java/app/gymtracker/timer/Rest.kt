@@ -9,7 +9,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.gymtracker.GymApp
@@ -26,10 +31,16 @@ data class Rest(val setUid: Long, val totalMs: Long, val endsAt: Long, val pause
     fun left(now: Long): Long = pausedLeft ?: (endsAt - now)
 }
 
+const val OPEN_SESSION = "app.gymtracker.OPEN_SESSION"
 private const val ONGOING = 1
 private const val FINISHED = 2
 private const val CHANNEL_SESSION = "session"
-private const val CHANNEL_REST = "rest_over"
+private const val CHANNEL_REST = "rest_over_2"
+
+/** One pulse at 3, 2 and 1 seconds left; a longer one when it ends. */
+const val COUNTDOWN_MS = 3000L
+private val COUNTDOWN = longArrayOf(0, 350, 650, 350, 650, 350)
+private val OVER = longArrayOf(0, 700, 150, 300)
 
 /**
  * One rest at a time. An exact alarm ends it, so it rings with the screen off
@@ -42,14 +53,17 @@ class RestTimer(private val context: Context) {
         file.getString("rest", null)?.let { runCatching { json.decodeFromString<Rest>(it) }.getOrNull() }
     )
     private var session: Pair<String, Long>? = null
+    private val vibrator = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java).defaultVibrator
+    else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
 
     init {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_SESSION, "Entrenamiento en curso", NotificationManager.IMPORTANCE_LOW))
         manager.createNotificationChannel(NotificationChannel(CHANNEL_REST, "Fin del descanso", NotificationManager.IMPORTANCE_HIGH).apply {
-            enableVibration(true)
-            vibrationPattern = longArrayOf(0, 400, 200, 400)
+            // The timer vibrates by itself, so that it also does with the phone on silent.
+            enableVibration(false)
         })
+        manager.deleteNotificationChannel("rest_over")
     }
 
     fun start(setUid: Long, seconds: Int, next: String) =
@@ -72,11 +86,24 @@ class RestTimer(private val context: Context) {
     fun finish() {
         val rest = current.value ?: return
         set(null)
+        vibrate(OVER)
         val builder = NotificationCompat.Builder(context, CHANNEL_REST).setSmallIcon(R.drawable.ic_dumbbell)
             .setContentTitle("Descanso terminado").setContentText(rest.next.ifEmpty { "A por la siguiente serie" })
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(open()).setAutoCancel(true).setTimeoutAfter(60_000)
         post(FINISHED, builder)
+    }
+
+    fun countDown() {
+        val rest = current.value ?: return
+        if (rest.pausedLeft == null && rest.left(System.currentTimeMillis()) > 0) vibrate(COUNTDOWN)
+    }
+
+    /** As an alarm: Android ignores any other kind from an app that isn't on screen. */
+    private fun vibrate(pattern: LongArray) {
+        val effect = VibrationEffect.createWaveform(pattern, -1)
+        if (Build.VERSION.SDK_INT >= 33) vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+        else @Suppress("DEPRECATION") vibrator.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
     }
 
     /** The session's name and start, for the notification; null once there is none. */
@@ -101,12 +128,17 @@ class RestTimer(private val context: Context) {
         current.value = rest
         file.edit().putString("rest", rest?.let { json.encodeToString(Rest.serializer(), it) }).apply()
         val ring = intent("finish")
+        val count = intent("count")
         alarms.cancel(ring)
+        alarms.cancel(count)
+        vibrator.cancel()
         if (rest != null) {
             NotificationManagerCompat.from(context).cancel(FINISHED)
             if (rest.pausedLeft == null) {
-                if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.endsAt, ring)
-                else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.endsAt, ring)
+                if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+                    alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.endsAt, ring)
+                    if (rest.left(System.currentTimeMillis()) > COUNTDOWN_MS) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.endsAt - COUNTDOWN_MS, count)
+                } else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.endsAt, ring)
             }
         }
         showOngoing()
@@ -138,13 +170,14 @@ class RestTimer(private val context: Context) {
         context, 0, Intent(context, RestReceiver::class.java).setAction(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun open() = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    private fun open() = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction(OPEN_SESSION), PendingIntent.FLAG_IMMUTABLE)
 }
 
 class RestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val timer = (context.applicationContext as GymApp).rest
         when (intent.action) {
+            "count" -> timer.countDown()
             "finish" -> timer.finish()
             "pause" -> timer.togglePause()
             "skip" -> timer.stop()

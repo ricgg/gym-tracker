@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 import kotlinx.serialization.json.Json
 
 /** Exercises and workouts are kept as JSON: they are always read whole, and a new field needs no migration. */
@@ -35,6 +36,7 @@ interface GymDao {
     @Query("SELECT * FROM workout WHERE kind = 'ACTIVE' LIMIT 1") suspend fun active(): WorkoutRow?
     @Query("SELECT * FROM folder ORDER BY id") fun folders(): Flow<List<FolderRow>>
     @Query("SELECT * FROM reading ORDER BY at DESC, id DESC") fun readings(): Flow<List<ReadingRow>>
+    @Query("SELECT * FROM reading WHERE measure = 'WEIGHT' ORDER BY at DESC, id DESC") suspend fun weights(): List<ReadingRow>
     @Query("SELECT body FROM drawing WHERE chart = :chart") suspend fun drawing(chart: String): String?
     @Query("SELECT * FROM drawing") suspend fun drawings(): List<DrawingRow>
     @Query("SELECT COUNT(*) FROM exercise") suspend fun exerciseCount(): Int
@@ -69,6 +71,7 @@ data class Prefs(
     val dark: Boolean? = null,
     val autoRest: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val sounds: Boolean = true,
     val confirmDeleteSet: Boolean = false,
     /** "Anterior" looks only at sessions of the same template. */
     val previousFromTemplate: Boolean = false,
@@ -102,7 +105,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
     val templates: StateFlow<List<Workout>> = dao.workouts(Kind.TEMPLATE.name).map { it.map(::workout) }.keep(emptyList())
     val folders: StateFlow<List<Folder>> = dao.folders().map { rows -> rows.map { Folder(it.id, it.name) } }.keep(emptyList())
     val readings: StateFlow<List<Reading>> = dao.readings()
-        .map { rows -> rows.map { Reading(it.id, Measure.valueOf(it.measure), it.value, it.at) } }.keep(emptyList())
+        .map { it.map(::reading) }.keep(emptyList())
 
     /** The session under way lives here; each change is also written, so it survives the app being killed. */
     val active = MutableStateFlow<Workout?>(null)
@@ -110,6 +113,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
     private val saves = Channel<Workout?>(Channel.CONFLATED)
 
     private fun <T> Flow<T>.keep(initial: T) = flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, initial)
+    private fun reading(row: ReadingRow) = Reading(row.id, Measure.valueOf(row.measure), row.value, row.at)
     private fun workout(row: WorkoutRow) = json.decodeFromString<Workout>(row.body).copy(id = row.id)
     private fun row(w: Workout) = WorkoutRow(w.id, w.kind.name, w.startedAt, json.encodeToString(Workout.serializer(), w))
     private fun row(e: Exercise) = ExerciseRow(e.id, json.encodeToString(Exercise.serializer(), e))
@@ -148,6 +152,11 @@ class Store(context: Context, private val scope: CoroutineScope) {
     suspend fun save(exercise: Exercise): Long = dao.put(row(exercise)).let { if (exercise.id != 0L) exercise.id else it }
     suspend fun save(folder: Folder) { dao.put(FolderRow(folder.id, folder.name)) }
     suspend fun save(reading: Reading) { dao.put(ReadingRow(reading.id, reading.measure.name, reading.value, reading.at)) }
+    suspend fun latestWeight(): Reading? = dao.weights().firstOrNull()?.let(::reading)
+
+    /** One weight a day: a second one for the same day corrects it. */
+    suspend fun saveWeight(kg: Double, day: LocalDate) = save(weightFor(day, kg, dao.weights().map(::reading), System.currentTimeMillis()))
+
     suspend fun deleteWorkout(id: Long) = dao.deleteWorkout(id)
     suspend fun deleteReading(id: Long) = dao.deleteReading(id)
 
