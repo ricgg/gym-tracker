@@ -3,14 +3,16 @@ import type { Reading } from "@/lib/daily-bars";
 
 /** What the app hands the page: see `ChartScreen.kt`. */
 export interface ChartInput {
+  /** Which chart it is; its averages are remembered under it. */
+  key: string;
   title: string;
   unit: string;
   /** Oldest first, at most one a day, at UTC midnight. */
   points: Reading[];
   drawings: ChartDrawing[];
   theme: "light" | "dark";
-  /** Offers a 7-day average line (body weight, whose daily readings jump around). */
-  average: boolean;
+  /** The moving averages it opens with until the user picks others, in days. */
+  averages: number[];
 }
 
 interface Bridge {
@@ -28,10 +30,11 @@ declare global {
 }
 
 const DEMO: ChartInput = {
+  key: "demo",
   title: "Peso",
   unit: "kg",
   theme: "dark",
-  average: true,
+  averages: [7],
   drawings: [],
   points: Array.from({ length: 60 }, (_, i) => ({
     time: 1767225600 + i * 3 * 86400,

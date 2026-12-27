@@ -8,9 +8,11 @@ import { translate } from "@/lib/chart-drawings/geometry";
 import { historyReducer, initialHistory, type HistoryAction } from "@/lib/chart-drawings/history";
 import { DEFAULT_DRAWING_STYLE } from "@/lib/chart-drawings/palette";
 import { pointCount, type ChartDrawing, type DrawingTool } from "@/lib/chart-drawings/types";
+import { AVERAGE_COLORS, parseAverages, toggleAverage } from "@/lib/averages";
 import { chartMinMove } from "@/lib/chart-min-move";
 import { chartWindow } from "@/lib/chart-window";
 import { dailyBars, movingAverage } from "@/lib/daily-bars";
+import { AveragesSheet } from "./averages-menu";
 import { DrawingsMenu, type Sheet } from "./drawings-menu";
 import { DrawingToolbar } from "./drawing-toolbar";
 import { closeChart, loadInput, saveDrawings, type ChartInput } from "./host";
@@ -26,7 +28,6 @@ const RANGES: [string, number | null][] = [
 ];
 const MAGNET_KEY = "chartDrawings.magnet";
 const DUPLICATE_OFFSET_BARS = 5;
-const AVERAGE_DAYS = 7;
 
 const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
 const percentage = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2, signDisplay: "always" });
@@ -47,7 +48,9 @@ function App({ input }: { input: ChartInput }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [api, setApi] = useState<PriceChartApi | null>(null);
   const [magnet, setMagnet] = useState(() => localStorage.getItem(MAGNET_KEY) !== "off");
-  const [showAverage, setShowAverage] = useState(input.average);
+  const averagesKey = `averages.${input.key}`;
+  const [days, setDays] = useState(() => parseAverages(localStorage.getItem(averagesKey), input.averages));
+  const [pickingAverages, setPickingAverages] = useState(false);
   const [range, setRange] = useState("Todo");
   const [snap, setSnap] = useState(0);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -88,7 +91,8 @@ function App({ input }: { input: ChartInput }) {
   const backRef = useRef<() => boolean>(() => false);
   useEffect(() => {
     backRef.current = () => {
-      if (sheet) setSheet(null);
+      if (pickingAverages) setPickingAverages(false);
+      else if (sheet) setSheet(null);
       else if (tool) setTool(null);
       else if (selectedId) setSelectedId(null);
       else return false;
@@ -99,7 +103,7 @@ function App({ input }: { input: ChartInput }) {
     window.onHostBack = () => backRef.current();
   }, []);
 
-  const average = useMemo(() => (showAverage ? movingAverage(bars, AVERAGE_DAYS) : null), [bars, showAverage]);
+  const averages = useMemo(() => days.map((n, i) => ({ color: AVERAGE_COLORS[i], data: movingAverage(bars, n) })), [bars, days]);
   const visibleRange = useMemo(() => {
     const days = RANGES.find(([name]) => name === range)?.[1];
     if (!days || bars.length === 0) return bars.length ? { from: bars[0].time, to: bars[bars.length - 1].time } : undefined;
@@ -149,7 +153,7 @@ function App({ input }: { input: ChartInput }) {
         ) : (
           <PriceHistoryChart
             bars={bars}
-            average={average}
+            averages={averages}
             minMove={minMove}
             format={formatValue}
             visibleRange={visibleRange}
@@ -194,9 +198,16 @@ function App({ input }: { input: ChartInput }) {
               {name}
             </button>
           ))}
-          {input.average && (
-            <button aria-pressed={showAverage} onClick={() => setShowAverage((on) => !on)} style={{ color: showAverage ? "var(--warn)" : undefined }}>
-              Media 7d
+          {bars.length > 0 && (
+            <button aria-pressed={days.length > 0} onClick={() => setPickingAverages(true)}>
+              {days.length === 0
+                ? "Medias"
+                : days.map((n, i) => (
+                    <b key={n} style={{ color: `var(${AVERAGE_COLORS[i]})`, fontWeight: 500 }}>
+                      {i > 0 && " · "}
+                      {n}d
+                    </b>
+                  ))}
             </button>
           )}
         </div>
@@ -222,6 +233,17 @@ function App({ input }: { input: ChartInput }) {
           />
         )}
       </footer>
+      {pickingAverages && (
+        <AveragesSheet
+          averages={days}
+          onToggle={(n) => {
+            const next = toggleAverage(days, n);
+            setDays(next);
+            localStorage.setItem(averagesKey, JSON.stringify(next));
+          }}
+          onClose={() => setPickingAverages(false)}
+        />
+      )}
     </div>
   );
 }

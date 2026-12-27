@@ -37,10 +37,10 @@ fun WeightEntry(modifier: Modifier = Modifier, typing: Boolean = false, onSaved:
     var day by remember { mutableStateOf(today) }
     val saved = weights.firstOrNull { dayOf(it.at) == day }
     val start = saved?.value ?: weights.firstOrNull { dayOf(it.at) <= day }?.value ?: weights.lastOrNull()?.value
-    var field by remember(day, start) { mutableStateOf(start?.let { formatNumber(it, 1) }.orEmpty().let { TextFieldValue(it, TextRange(0, it.length)) }) }
-    val value = parseNumber(field.text)?.takeIf { it in 1.0..500.0 }
+    var field by remember(day, start) { mutableStateOf(start?.let { formatNumber(it) }.orEmpty().let { TextFieldValue(it, if (typing) TextRange(0, it.length) else TextRange(it.length)) }) }
+    val value = parseNumber(field.text)?.takeIf { it in 1.0..500.0 }?.let { Math.round(it * 100) / 100.0 }
     val requester = remember { FocusRequester() }
-    fun step(by: Double) { field = TextFieldValue(formatNumber(Math.round(((value ?: 70.0) + by) * 10) / 10.0, 1)) }
+    fun step(by: Double) { field = TextFieldValue(formatNumber(Math.round(((value ?: 70.0) + by) * 100) / 100.0)) }
     fun save() {
         val kg = value ?: return
         focus.clearFocus()

@@ -2,6 +2,7 @@ package app.gymtracker.ui
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -122,6 +123,10 @@ private fun ReadingDialog(reading: Reading, onDismiss: () -> Unit) {
 private data class ChartData(val title: String, val unit: String, val points: List<Point>)
 
 private fun chartData(store: Store, key: String): ChartData? {
+    if (key.startsWith("lifted")) {
+        val name = key.substringAfter(':', "").ifEmpty { null }
+        return ChartData("Peso levantado" + if (name == null) "" else " · $name", "kg", liftedSeries(store.history.value, store.exercises.value, name))
+    }
     val parts = key.split(":")
     if (parts[0] == "measure") {
         val measure = Measure.entries.firstOrNull { it.name == parts.getOrNull(1) } ?: return null
@@ -158,7 +163,8 @@ fun ChartScreen(key: String) {
             put("title", data?.title ?: "Gráfico")
             put("unit", data?.unit.orEmpty())
             put("theme", if (dark) "dark" else "light")
-            put("average", key == "measure:WEIGHT")
+            put("key", key)
+            putJsonArray("averages") { if (key == "measure:WEIGHT") add(7) }
             putJsonArray("points") { data?.points.orEmpty().forEach { addJsonObject { put("time", it.time); put("value", it.value) } } }
             put("drawings", Json.parseToJsonElement(drawings))
         }.toString()
@@ -168,6 +174,8 @@ fun ChartScreen(key: String) {
             modifier = Modifier.fillMaxSize().systemBarsPadding(),
             factory = { context ->
                 WebView(context).apply {
+                    // Without a size of its own the page lays itself out with no height.
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(background.toArgb())
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
@@ -191,8 +199,7 @@ fun ProfileTab() {
     val exercises by app.store.exercises.collectAsStateWithLifecycle()
     val readings by app.store.readings.collectAsStateWithLifecycle()
     val prefs by app.store.prefs.collectAsStateWithLifecycle()
-    var adding by remember { mutableStateOf(false) }
-    fun remove(widget: String) = app.store.setPrefs { it.copy(widgets = it.widgets - widget) }
+    var editing by remember { mutableStateOf(false) }
     Page("Perfil", actions = { IconButton({ nav.go(Screen.Settings) }) { Icon(Icons.Default.Settings, "Ajustes") } }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { StreakCard(history) }
@@ -206,20 +213,24 @@ fun ProfileTab() {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Heading("Panel de control", Modifier.weight(1f))
-                    IconButton({ adding = true }) { Icon(Icons.Default.Add, "Añadir al panel", tint = MaterialTheme.colorScheme.primary) }
+                    TextButton({ editing = true }) {
+                        Icon(Icons.Default.Edit, null, Modifier.size(18.dp))
+                        Text("Editar", Modifier.padding(start = 6.dp))
+                    }
                 }
             }
+            if (prefs.widgets.isEmpty()) item { Panel(onClick = { editing = true }) { Text("Tu panel está vacío", fontWeight = FontWeight.SemiBold); Muted("Toca aquí para elegir qué tarjetas quieres ver") } }
             items(prefs.widgets, key = { it }) { widget ->
-                val close: @Composable RowScope.() -> Unit = { IconButton({ remove(widget) }) { Icon(Icons.Default.Close, "Quitar del panel", tint = MaterialTheme.colorScheme.outline) } }
                 when (widget) {
-                    "weeks" -> WeeksCard(history, close)
-                    "muscles" -> MusclesCard(history, exercises, close)
-                    else -> remember(widget, history, readings, exercises) { chartData(app.store, widget) }?.let { data -> MiniChart(data.title, data.points, data.unit, extra = close) { nav.go(Screen.Chart(widget)) } }
+                    "lifted" -> LiftedCard(history, exercises)
+                    "weeks" -> WeeksCard(history)
+                    "muscles" -> MusclesCard(history, exercises)
+                    else -> remember(widget, history, readings, exercises) { chartData(app.store, widget) }?.let { data -> MiniChart(data.title, data.points, data.unit) { nav.go(Screen.Chart(widget)) } }
                 }
             }
         }
     }
-    if (adding) AddWidget(prefs.widgets.toSet(), exercises, history) { widget -> adding = false; if (widget != null) app.store.setPrefs { it.copy(widgets = it.widgets + widget) } }
+    if (editing) EditWidgets(prefs.widgets, exercises, history, { editing = false }) { list -> app.store.setPrefs { it.copy(widgets = list) } }
 }
 
 @Composable
@@ -230,32 +241,71 @@ private fun Stat(value: String, label: String) = Column(horizontalAlignment = Al
 
 private fun monday(day: LocalDate) = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
+/** Every card there is: those on the panel, to order or take off, and the rest, to put on. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddWidget(current: Set<String>, exercises: Map<Long, Exercise>, history: List<Workout>, onPick: (String?) -> Unit) {
-    val done = history.flatMap { w -> w.exercises.map { it.exerciseId } }.distinct().mapNotNull { exercises[it] }
-    val options = listOf("weeks" to "Entrenamientos por semana", "muscles" to "Músculos trabajados") +
-        Measure.entries.map { "measure:${it.name}" to it.label } +
-        done.flatMap { e -> chartsFor(e.category).map { "exercise:${e.id}:${it.name}" to "${e.name} · ${it.label}" } }
-    AlertDialog(
-        onDismissRequest = { onPick(null) },
-        title = { Text("Añadir al panel") },
-        text = {
-            LazyColumn {
-                items(options.filter { it.first !in current }) { (key, label) -> Text(label, Modifier.fillMaxWidth().clickable { onPick(key) }.padding(vertical = 13.dp)) }
-                item { Muted("Los ejercicios aparecen aquí cuando los haces por primera vez.", Modifier.padding(top = 8.dp)) }
+private fun EditWidgets(current: List<String>, exercises: Map<Long, Exercise>, history: List<Workout>, onDismiss: () -> Unit, onChange: (List<String>) -> Unit) {
+    val done = remember(history, exercises) { history.flatMap { w -> w.exercises.map { it.exerciseId } }.distinct().mapNotNull { exercises[it] } }
+    val options = remember(done) {
+        listOf("lifted" to "Peso levantado", "weeks" to "Entrenamientos por semana", "muscles" to "Músculos trabajados") +
+            Measure.entries.map { "measure:${it.name}" to it.label } +
+            done.flatMap { e -> chartsFor(e.category).map { "exercise:${e.id}:${it.name}" to "${e.name} · ${it.label}" } }
+    }
+    val labels = options.toMap()
+    fun move(from: Int, to: Int) = onChange(current.toMutableList().apply { add(to, removeAt(from)) })
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
+        LazyColumn(Modifier.fillMaxHeight(.85f), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Heading("Editar panel", Modifier.weight(1f))
+                    TextButton(onDismiss) { Text("Hecho") }
+                }
+                Muted("EN TU PANEL", Modifier.padding(top = 8.dp, bottom = 4.dp))
+                if (current.isEmpty()) Muted("Ninguna tarjeta. Añade las que quieras de la lista de abajo.")
             }
-        },
-        confirmButton = { TextButton({ onPick(null) }) { Text("Cerrar") } },
-    )
+            itemsIndexed(current, key = { _, key -> "on$key" }) { i, key ->
+                val label = labels[key] ?: "Ejercicio"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ onChange(current - key) }) { Icon(Icons.Default.RemoveCircle, "Quitar $label", tint = MaterialTheme.colorScheme.error) }
+                    Text(label, Modifier.weight(1f))
+                    IconButton({ move(i, i - 1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, "Subir $label") }
+                    IconButton({ move(i, i + 1) }, enabled = i < current.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, "Bajar $label") }
+                }
+            }
+            item { Muted("PARA AÑADIR", Modifier.padding(top = 20.dp, bottom = 4.dp)) }
+            items(options.filter { it.first !in current }, key = { "off${it.first}" }) { (key, label) ->
+                Row(Modifier.fillMaxWidth().clickable { onChange(current + key) }, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ onChange(current + key) }) { Icon(Icons.Default.AddCircle, "Añadir $label", tint = Green) }
+                    Text(label)
+                }
+            }
+            item { Muted("Los ejercicios salen aquí cuando los haces por primera vez.", Modifier.padding(top = 12.dp)) }
+        }
+    }
+}
+
+/** How the kilos lifted evolve, in all sessions or in one kind of them. */
+@Composable
+private fun LiftedCard(history: List<Workout>, exercises: Map<Long, Exercise>) {
+    val nav = LocalNav.current
+    val names = remember(history) { history.groupingBy { it.name }.eachCount().filter { it.value > 1 }.entries.sortedByDescending { it.value }.map { it.key } }
+    var picked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val name = picked?.takeIf { it in names }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MiniChart("Peso levantado", remember(history, exercises, name) { liftedSeries(history, exercises, name) }, "kg") { nav.go(Screen.Chart(if (name == null) "lifted" else "lifted:$name")) }
+        if (names.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf<String?>(null) + names).forEach { option -> FilterChip(option == name, { picked = option }, { Text(option ?: "Todos") }, shape = RoundedCornerShape(13.dp)) }
+        }
+    }
 }
 
 @Composable
-private fun WeeksCard(history: List<Workout>, close: @Composable RowScope.() -> Unit) = Panel {
+private fun WeeksCard(history: List<Workout>) = Panel {
     val current = monday(LocalDate.now())
     val counts = remember(history) { history.groupingBy { monday(dayOf(it.startedAt)) }.eachCount() }
     val weeks = (7 downTo 0).map { current.minusWeeks(it.toLong()) }
     val top = maxOf(4, weeks.maxOf { counts[it] ?: 0 })
-    Row(verticalAlignment = Alignment.CenterVertically) { Text("Entrenamientos por semana", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); close() }
+    Text("Entrenamientos por semana", fontWeight = FontWeight.SemiBold)
     Row(Modifier.fillMaxWidth().height(150.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         weeks.forEach { week ->
             val count = counts[week] ?: 0
@@ -269,12 +319,12 @@ private fun WeeksCard(history: List<Workout>, close: @Composable RowScope.() -> 
 }
 
 @Composable
-private fun MusclesCard(history: List<Workout>, exercises: Map<Long, Exercise>, close: @Composable RowScope.() -> Unit) = Panel {
+private fun MusclesCard(history: List<Workout>, exercises: Map<Long, Exercise>) = Panel {
     var days by remember { mutableIntStateOf(7) }
     val sets = remember(history, exercises, days) { setsPerBodyPart(history, exercises, System.currentTimeMillis() - days * 86_400_000L) }
     val top = (sets.filterKeys { it != BodyPart.CARDIO && it != BodyPart.FULL_BODY }.values.maxOrNull() ?: 0).coerceAtLeast(1)
     val idle = MaterialTheme.colorScheme.outlineVariant
-    Row(verticalAlignment = Alignment.CenterVertically) { Text("Músculos trabajados", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); close() }
+    Text("Músculos trabajados", fontWeight = FontWeight.SemiBold)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7, 30, 90).forEach { FilterChip(days == it, { days = it }, { Text("$it días") }, shape = RoundedCornerShape(13.dp)) } }
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf(FRONT, BACKSIDE).forEach { figure ->

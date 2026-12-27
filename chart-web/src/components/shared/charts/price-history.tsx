@@ -35,7 +35,8 @@ export const HIDDEN_CROSSHAIR = CrosshairMode.Hidden;
 
 interface Props {
   bars: DailyBar[];
-  average: Reading[] | null;
+  /** Moving averages; `color` is a token. */
+  averages: { color: string; data: Reading[] }[];
   minMove: number;
   format: (value: number) => string;
   visibleRange: TimeWindow | undefined;
@@ -46,7 +47,7 @@ interface Props {
 }
 
 /** Eraria's full-screen line chart, without its trades, privacy mode and currency parts. */
-export function PriceHistoryChart({ bars, average, minMove, format, visibleRange, snap, onReady, onHover }: Props) {
+export function PriceHistoryChart({ bars, averages, minMove, format, visibleRange, snap, onReady, onHover }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const callbacks = useRef({ onReady, onHover, format });
@@ -113,16 +114,16 @@ export function PriceHistoryChart({ bars, average, minMove, format, visibleRange
         .filter((b) => b.measured)
         .map((b) => ({ time: b.time as Time, price: b.value, position: "atPriceMiddle", shape: "circle", color, size: 0.4 }))
     );
-    if (average) {
+    for (const average of averages) {
       const line = chart.addSeries(LineSeries, {
         priceFormat,
-        color: cssColor("--warn") ?? "#ffa66b",
+        color: cssColor(average.color) ?? "gray",
         lineWidth: 1,
         crosshairMarkerVisible: false,
         priceLineVisible: false,
         lastValueVisible: false,
       });
-      line.setData(average.map((d) => ({ time: d.time as Time, value: d.value })));
+      line.setData(average.data.map((d) => ({ time: d.time as Time, value: d.value })));
     }
 
     let disposed = false;
@@ -139,7 +140,7 @@ export function PriceHistoryChart({ bars, average, minMove, format, visibleRange
       chart.remove();
       chartRef.current = null;
     };
-  }, [bars, average, minMove]);
+  }, [bars, averages, minMove]);
 
   const from = visibleRange?.from;
   const to = visibleRange?.to;
@@ -147,7 +148,7 @@ export function PriceHistoryChart({ bars, average, minMove, format, visibleRange
     if (chartRef.current && from !== undefined && to !== undefined && from < to) {
       chartRef.current.timeScale().setVisibleRange({ from: from as Time, to: to as Time });
     }
-  }, [from, to, snap, bars, average]);
+  }, [from, to, snap, bars, averages]);
 
   return <div ref={containerRef} className="plot" />;
 }

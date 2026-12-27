@@ -197,16 +197,15 @@ fun SwitchRow(title: String, text: String? = null, checked: Boolean, onChange: (
 
 /** The small native chart: a line, its latest value and the button that opens the TradingView one. */
 @Composable
-fun MiniChart(title: String, points: List<Point>, unit: String, modifier: Modifier = Modifier, height: Int = 130, extra: @Composable RowScope.() -> Unit = {}, onExpand: () -> Unit) = Panel(modifier, onClick = onExpand) {
+fun MiniChart(title: String, points: List<Point>, unit: String, modifier: Modifier = Modifier, height: Int = 130, onExpand: () -> Unit) = Panel(modifier, onClick = onExpand) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             points.lastOrNull()?.let { last ->
                 val change = last.value - points.first().value
-                Muted("${formatNumber(last.value, 1)} $unit" + if (points.size > 1) "  ·  ${if (change >= 0) "+" else ""}${formatNumber(change, 1)}" else "")
+                Muted("${formatNumber(last.value)} $unit" + if (points.size > 1) "  ·  ${if (change >= 0) "+" else ""}${formatNumber(change)}" else "")
             }
         }
-        extra()
         IconButton(onExpand) { Icon(Icons.Default.OpenInFull, "Ampliar gráfico", tint = MaterialTheme.colorScheme.primary) }
     }
     Spacer(Modifier.height(8.dp))

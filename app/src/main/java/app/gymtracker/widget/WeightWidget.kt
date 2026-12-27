@@ -30,7 +30,7 @@ class WeightWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            STEP -> work(context) { app -> setDraft(context, ((shown(app) + intent.getDoubleExtra("by", 0.0)) * 10).roundToInt() / 10.0) }
+            STEP -> work(context) { app -> setDraft(context, ((shown(app) + intent.getDoubleExtra("by", 0.0)) * 100).roundToInt() / 100.0) }
             SAVE -> work(context) { app ->
                 app.store.saveWeight(shown(app), LocalDate.now())
                 setDraft(context, null)
@@ -72,8 +72,8 @@ class WeightWidget : AppWidgetProvider() {
             val last = app.store.latestWeight()
             val saved = last != null && dayOf(last.at) == LocalDate.now()
             val views = RemoteViews(app.packageName, R.layout.weight_widget).apply {
-                setTextViewText(R.id.value, "${formatNumber(value, 1)} kg")
-                setTextViewText(R.id.title, if (saved) "Hoy ✓ ${formatNumber(last!!.value, 1)} kg" else "Peso de hoy")
+                setTextViewText(R.id.value, "${formatNumber(value)} kg")
+                setTextViewText(R.id.title, if (saved) "Hoy ✓ ${formatNumber(last!!.value)} kg" else "Peso de hoy")
                 setTextViewText(R.id.save, if (saved) "Cambiar" else "Guardar")
                 setOnClickPendingIntent(R.id.less, step(app, -0.1, 1))
                 setOnClickPendingIntent(R.id.more, step(app, 0.1, 2))

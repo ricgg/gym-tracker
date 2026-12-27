@@ -177,6 +177,11 @@ fun exerciseSeries(chart: ExerciseChart, exercise: Exercise, history: List<Worko
         value?.takeIf { it > 0 }?.let { Point(day.chartTime(), it) }
     }
 
+/** Kilos lifted each day trained, in every session or only in those called `name`. */
+fun liftedSeries(history: List<Workout>, exercises: Map<Long, Exercise>, name: String? = null, zone: ZoneId = ZoneId.systemDefault()): List<Point> =
+    history.filter { name == null || it.name == name }.groupBy { dayOf(it.startedAt, zone) }.toSortedMap()
+        .map { (day, workouts) -> Point(day.chartTime(), workouts.sumOf { workoutVolume(it, exercises) }) }.filter { it.value > 0 }
+
 /** One point a day: the day's last reading. */
 fun measureSeries(readings: List<Reading>, zone: ZoneId = ZoneId.systemDefault()): List<Point> =
     readings.sortedBy { it.at }.associateBy { dayOf(it.at, zone) }.toSortedMap().map { (day, r) -> Point(day.chartTime(), r.value) }

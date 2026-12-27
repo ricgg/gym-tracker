@@ -1,5 +1,4 @@
 import {
-  ChartNoAxesGantt,
   Magnet,
   Minus,
   MoveUpRight,
@@ -20,7 +19,6 @@ const TOOLS: [DrawingTool, string, LucideIcon][] = [
   ["ray", "Rayo", MoveUpRight],
   ["horizontal_line", "Línea horizontal", Minus],
   ["vertical_line", "Línea vertical", SeparatorVertical],
-  ["fib_retracement", "Retroceso de Fibonacci", ChartNoAxesGantt],
   ["rectangle", "Rectángulo", RectangleHorizontal],
 ];
 

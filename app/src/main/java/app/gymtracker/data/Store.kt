@@ -76,7 +76,7 @@ data class Prefs(
     /** "Anterior" looks only at sessions of the same template. */
     val previousFromTemplate: Boolean = false,
     val plates: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25),
-    val widgets: List<String> = listOf("weeks", "muscles", "measure:WEIGHT"),
+    val widgets: List<String> = listOf("lifted", "weeks", "muscles", "measure:WEIGHT"),
 )
 
 @Serializable
@@ -89,6 +89,9 @@ data class Backup(
     val drawings: Map<String, String>,
     val prefs: Prefs,
 )
+
+/** Goes up when `Seed.kt` gains something that installed apps should get too: see `addNewExamples`. */
+private const val SEED_VERSION = 2
 
 val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
@@ -125,12 +128,27 @@ class Store(context: Context, private val scope: CoroutineScope) {
                 val folder = dao.put(FolderRow(name = "Ejemplos"))
                 seedTemplates(folder).forEach { dao.put(row(it)) }
             }
+            else if (prefsFile.getInt("seed", 1) < SEED_VERSION) addNewExamples()
+            prefsFile.edit().putInt("seed", SEED_VERSION).apply()
             active.value = dao.active()?.let(::workout)
             ready.value = true
             for (session in saves) db.withTransaction {
                 dao.deleteActive()
                 if (session != null) dao.put(row(session.copy(id = 0)))
             }
+        }
+    }
+
+    /** An app installed before the cardio day and the icons gets them; whatever its user changed stays. */
+    private suspend fun addNewExamples() = db.withTransaction {
+        dao.exercises().first().map { json.decodeFromString<Exercise>(it.body).copy(id = it.id) }
+            .firstOrNull { it.name == "Correr al aire libre" }?.let { old -> dao.put(row(old.copy(name = "Correr", instructions = seedExercises.first { it.name == "Correr" }.instructions))) }
+        val folder = dao.folders().first().firstOrNull { it.name == "Ejemplos" } ?: return@withTransaction
+        val existing = dao.workouts(Kind.TEMPLATE.name).first().map(::workout)
+        for (example in seedTemplates(folder.id)) {
+            val old = existing.firstOrNull { it.name == example.name }
+            if (old == null) { if (example.name == "Cardio") dao.put(row(example)) }
+            else if (old.icon == null && old.folderId == folder.id) dao.put(row(old.copy(icon = example.icon, color = example.color)))
         }
     }
 

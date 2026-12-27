@@ -202,4 +202,13 @@ class EditTest {
         assertEquals(Reading(0, Measure.WEIGHT, 80.5, at(5, 20)), weightFor(today, 80.5, emptyList(), at(5, 20), MADRID))
         assertEquals(Reading(0, Measure.WEIGHT, 82.0, at(4, 8)), weightFor(today.minusDays(1), 82.0, saved, at(5, 20), MADRID))
     }
+
+    @Test fun `lifted kilos add up by day and can be narrowed to one workout`() {
+        val history = listOf(
+            session(1, 1, squat, done(100.0, 5)).copy(name = "Pierna"), session(2, 1, press, done(20.0, 10), hour = 20).copy(name = "Empuje"),
+            session(3, 3, squat, done(110.0, 5)).copy(name = "Pierna"), session(4, 4, plank, SetEntry(1, seconds = 60, done = true)).copy(name = "Pierna"),
+        )
+        assertEquals(listOf(900.0, 550.0), liftedSeries(history, all, zone = MADRID).map { it.value })
+        assertEquals(listOf(500.0, 550.0), liftedSeries(history, all, "Pierna", MADRID).map { it.value })
+    }
 }
