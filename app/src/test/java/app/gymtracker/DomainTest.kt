@@ -1,0 +1,175 @@
+package app.gymtracker
+
+import app.gymtracker.domain.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+private val MADRID = ZoneId.of("Europe/Madrid")
+private val press = Exercise(1, "Press Arnold", BodyPart.SHOULDERS, Category.DUMBBELL)
+private val squat = Exercise(2, "Sentadilla", BodyPart.QUADS, Category.BARBELL)
+private val dips = Exercise(3, "Fondos", BodyPart.CHEST, Category.WEIGHTED_BODYWEIGHT)
+private val plank = Exercise(4, "Plancha", BodyPart.CORE, Category.DURATION)
+private val all = listOf(press, squat, dips, plank).associateBy { it.id }
+
+private fun at(day: Int, hour: Int = 18) = LocalDateTime.of(2026, 12, day, hour, 0).atZone(MADRID).toInstant().toEpochMilli()
+private fun done(weight: Double, reps: Int, type: SetType = SetType.NORMAL) = SetEntry(newUid(), type, weight, reps, done = true)
+private fun session(id: Long, day: Int, exercise: Exercise, vararg sets: SetEntry, hour: Int = 18) =
+    Workout(id, Kind.DONE, "s$id", startedAt = at(day, hour), endedAt = at(day, hour) + 1, bodyweight = 80.0, exercises = listOf(ExerciseEntry(newUid(), exercise.id, sets = sets.toList())))
+
+class CalcTest {
+    @Test fun `matches the session recorded in Strong`() {
+        val w = session(1, 28, press, done(20.0, 10))
+        assertEquals(400.0, workoutVolume(w, all), 0.0)
+        assertEquals(27, Math.round(oneRepMax(20.0, 10)))
+        assertEquals(setOf(RecordType.ONE_RM, RecordType.VOLUME, RecordType.WEIGHT), recordsBroken(w, emptyList(), all).values.single().toSet())
+    }
+
+    @Test fun `one rep is its own maximum and none is zero`() {
+        assertEquals(100.0, oneRepMax(100.0, 1), 0.0)
+        assertEquals(0.0, oneRepMax(100.0, 0), 0.0)
+    }
+
+    @Test fun `bodyweight exercises lift the body too`() {
+        assertEquals(900.0, setVolume(dips, done(10.0, 10), 80.0), 0.0)
+        val assisted = dips.copy(category = Category.ASSISTED_BODYWEIGHT)
+        assertEquals(600.0, setVolume(assisted, done(20.0, 10), 80.0), 0.0)
+    }
+
+    @Test fun `warm-ups and unticked sets count for nothing`() {
+        val w = session(1, 1, squat, done(60.0, 5, SetType.WARMUP), done(100.0, 5), done(200.0, 5).copy(done = false))
+        assertEquals(500.0, workoutVolume(w, all), 0.0)
+        assertEquals(100.0, bestRecords(squat, listOf(w))[RecordType.WEIGHT]!!.value, 0.0)
+    }
+
+    @Test fun `a record must beat what came before, not equal it, and ignores later sessions`() {
+        val first = session(1, 1, squat, done(100.0, 5))
+        val same = session(2, 2, squat, done(100.0, 5))
+        val later = session(3, 3, squat, done(150.0, 5))
+        val history = listOf(first, same, later)
+        assertTrue(recordsBroken(same, history, all).isEmpty())
+        assertEquals(3, recordsBroken(first, history, all).values.flatten().size)
+        val heavier = session(4, 4, squat, done(155.0, 1))
+        assertEquals(listOf(RecordType.WEIGHT), recordsBroken(heavier, history, all).values.flatten())
+    }
+
+    @Test fun `previous sets line up by kind`() {
+        val before = session(1, 1, squat, done(40.0, 10, SetType.WARMUP), done(100.0, 5), done(105.0, 4)).exercises[0]
+        val now = listOf(SetEntry(1), SetEntry(2), SetEntry(3))
+        assertEquals(100.0, previousSet(now, 0, before)!!.weight!!, 0.0)
+        assertEquals(105.0, previousSet(now, 1, before)!!.weight!!, 0.0)
+        assertNull(previousSet(now, 2, before))
+        assertEquals(40.0, previousSet(listOf(SetEntry(1, SetType.WARMUP)), 0, before)!!.weight!!, 0.0)
+    }
+
+    @Test fun `previous comes from the latest earlier session, or the same template`() {
+        val a = session(1, 1, squat, done(90.0, 5)).copy(templateId = 7)
+        val b = session(2, 2, squat, done(100.0, 5))
+        assertEquals(100.0, previousEntry(2, listOf(a, b), at(3))!!.sets[0].weight!!, 0.0)
+        assertEquals(90.0, previousEntry(2, listOf(a, b), at(3), 7)!!.sets[0].weight!!, 0.0)
+        assertNull(previousEntry(2, listOf(a, b), at(1)))
+    }
+
+    @Test fun `plates per side`() {
+        assertEquals(Plates(listOf(25.0, 15.0), 0.0), platesFor(100.0, 20.0, listOf(25.0, 15.0, 10.0)))
+        assertEquals(Plates(emptyList(), 0.0), platesFor(20.0, 20.0, ALL_PLATES))
+        assertEquals(2.0, platesFor(42.0, 20.0, listOf(10.0)).missing, 1e-6)
+        assertEquals(-10.0, platesFor(10.0, 20.0, ALL_PLATES).missing, 0.0)
+        assertEquals(listOf(1.25), platesFor(22.5, 20.0, ALL_PLATES).perSide)
+    }
+
+    @Test fun `warm-ups climb to the working weight`() {
+        assertEquals(listOf(40.0 to 10, 60.0 to 5, 80.0 to 3), warmupSets(100.0, 20.0))
+        assertEquals(emptyList<Pair<Double, Int>>(), warmupSets(20.0, 20.0))
+    }
+
+    @Test fun `series take one point per local day`() {
+        val late = session(1, 1, squat, done(100.0, 5), hour = 0)
+        val evening = session(2, 1, squat, done(110.0, 5), hour = 23)
+        val points = exerciseSeries(ExerciseChart.MAX_WEIGHT, squat, listOf(evening, late), MADRID)
+        assertEquals(listOf(Point(LocalDate.of(2026, 12, 1).atStartOfDay(ZoneOffset.UTC).toEpochSecond(), 110.0)), points)
+        val weights = measureSeries(listOf(Reading(1, Measure.WEIGHT, 81.0, at(2, 20)), Reading(2, Measure.WEIGHT, 80.0, at(2, 8)), Reading(3, Measure.WEIGHT, 79.0, at(1))), MADRID)
+        assertEquals(listOf(79.0, 81.0), weights.map { it.value })
+    }
+
+    @Test fun `texts`() {
+        assertEquals("22,5", formatNumber(22.5))
+        assertEquals("100", formatNumber(100.0))
+        assertEquals("0", formatNumber(-0.001))
+        assertEquals("1:05", formatClock(65))
+        assertEquals("1:01:01", formatClock(3661))
+        assertEquals("20 kg × 10 @ 8,5", describeSet(press, done(20.0, 10).copy(rpe = 8.5)))
+        assertEquals("1:30", describeSet(plank, SetEntry(1, seconds = 90)))
+    }
+}
+
+class EditTest {
+    private fun live() = Workout(9, Kind.ACTIVE, "x", startedAt = at(5), exercises = listOf(
+        ExerciseEntry(1, 1, sets = listOf(SetEntry(11), SetEntry(12))),
+        ExerciseEntry(2, 2, sets = listOf(SetEntry(21))),
+        ExerciseEntry(3, 3, sets = listOf(SetEntry(31))),
+    ))
+
+    @Test fun `finishing keeps ticked sets only`() {
+        val w = live().editSet(12) { it.copy(weight = 20.0, reps = 5, done = true) }.finished(at(5) + 60_000)
+        assertEquals(Kind.DONE, w.kind)
+        assertEquals(listOf(12L), w.exercises.flatMap { e -> e.sets.map { it.uid } })
+        assertEquals(at(5) + 60_000, w.endedAt)
+    }
+
+    @Test fun `a superset gathers its exercises and dissolves when one is left`() {
+        val w = live().makeSuperset(setOf(1, 3))
+        assertEquals(listOf(1L, 3L, 2L), w.exercises.map { it.uid })
+        assertEquals(listOf(0, 0, null), w.exercises.map { it.superset })
+        assertTrue(w.removeExercise(1).exercises.all { it.superset == null })
+        assertTrue(w.leaveSuperset(3).exercises.all { it.superset == null })
+    }
+
+    @Test fun `moving stops at the ends`() {
+        assertEquals(listOf(2L, 1L, 3L), live().moveExercise(1, 1).exercises.map { it.uid })
+        assertEquals(live(), live().moveExercise(1, -1))
+    }
+
+    @Test fun `ticking fills blanks from last time but keeps what was typed`() {
+        val filled = SetEntry(1, reps = 8).filledFrom(done(50.0, 10))
+        assertEquals(50.0, filled.weight!!, 0.0)
+        assertEquals(8, filled.reps)
+        assertFalse(SetEntry(1, weight = 50.0).isComplete(Category.BARBELL))
+        assertTrue(SetEntry(1, reps = 8).isComplete(Category.WEIGHTED_BODYWEIGHT))
+    }
+
+    @Test fun `repeating starts fresh and unticked`() {
+        val again = session(5, 1, squat, done(100.0, 5)).restarted(Kind.ACTIVE, at(9), null)
+        assertEquals(0L, again.id)
+        assertNull(again.endedAt)
+        val set = again.exercises.single().sets.single()
+        assertFalse(set.done)
+        assertEquals(100.0, set.weight!!, 0.0)
+    }
+
+    @Test fun `a new entry has last time's sets, empty`() {
+        val previous = session(1, 1, squat, done(40.0, 10, SetType.WARMUP), done(100.0, 5)).exercises[0]
+        val entry = newEntry(squat, previous)
+        assertEquals(listOf(SetType.WARMUP, SetType.NORMAL), entry.sets.map { it.type })
+        assertTrue(entry.sets.all { it.weight == null })
+        assertEquals(listOf<Int?>(60, 120), entry.sets.map { it.restSec })
+    }
+
+    @Test fun `a session differs from its template when sets or weights change`() {
+        val template = session(1, 1, squat, done(100.0, 5))
+        assertFalse(differs(template, template.restarted(Kind.ACTIVE, 0, 1)))
+        assertTrue(differs(template, session(2, 2, squat, done(102.5, 5))))
+    }
+
+    @Test fun `next up goes round the superset before moving on`() {
+        val w = live().makeSuperset(setOf(1, 2)).editSet(11) { it.copy(done = true) }
+        assertEquals(21L, w.nextUp(1)!!.second.uid)
+        val both = w.editSet(21) { it.copy(done = true) }
+        assertEquals(12L, both.nextUp(2)!!.second.uid)
+        assertEquals(31L, both.editSet(12) { it.copy(done = true) }.nextUp(1)!!.second.uid)
+        assertNull(both.editSet(12) { it.copy(done = true) }.editSet(31) { it.copy(done = true) }.nextUp(3))
+    }
+}

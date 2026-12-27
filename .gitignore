@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+.kotlin/
+*.iml
+node_modules/
+*.apk
+*.jks
+.claude/settings.local.json
+build-out.txt

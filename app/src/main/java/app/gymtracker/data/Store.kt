@@ -1,0 +1,187 @@
+package app.gymtracker.data
+
+import android.content.Context
+import androidx.room.*
+import app.gymtracker.domain.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Exercises and workouts are kept as JSON: they are always read whole, and a new field needs no migration. */
+@Entity(tableName = "exercise")
+data class ExerciseRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val body: String)
+
+@Entity(tableName = "workout", indices = [Index("kind", "startedAt")])
+data class WorkoutRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val kind: String, val startedAt: Long, val body: String)
+
+@Entity(tableName = "folder")
+data class FolderRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String)
+
+@Entity(tableName = "reading", indices = [Index("measure", "at")])
+data class ReadingRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val measure: String, val value: Double, val at: Long)
+
+/** The lines drawn on one expanded chart, as the page's own JSON. */
+@Entity(tableName = "drawing")
+data class DrawingRow(@PrimaryKey val chart: String, val body: String)
+
+@Dao
+interface GymDao {
+    @Query("SELECT * FROM exercise") fun exercises(): Flow<List<ExerciseRow>>
+    @Query("SELECT * FROM workout WHERE kind = :kind ORDER BY startedAt DESC, id") fun workouts(kind: String): Flow<List<WorkoutRow>>
+    @Query("SELECT * FROM workout WHERE kind = 'ACTIVE' LIMIT 1") suspend fun active(): WorkoutRow?
+    @Query("SELECT * FROM folder ORDER BY id") fun folders(): Flow<List<FolderRow>>
+    @Query("SELECT * FROM reading ORDER BY at DESC, id DESC") fun readings(): Flow<List<ReadingRow>>
+    @Query("SELECT body FROM drawing WHERE chart = :chart") suspend fun drawing(chart: String): String?
+    @Query("SELECT * FROM drawing") suspend fun drawings(): List<DrawingRow>
+    @Query("SELECT COUNT(*) FROM exercise") suspend fun exerciseCount(): Int
+
+    @Upsert suspend fun put(row: ExerciseRow): Long
+    @Upsert suspend fun put(row: WorkoutRow): Long
+    @Upsert suspend fun put(row: FolderRow): Long
+    @Upsert suspend fun put(row: ReadingRow): Long
+    @Upsert suspend fun put(row: DrawingRow)
+
+    @Query("DELETE FROM workout WHERE id = :id") suspend fun deleteWorkout(id: Long)
+    @Query("DELETE FROM workout WHERE kind = 'ACTIVE'") suspend fun deleteActive()
+    @Query("DELETE FROM folder WHERE id = :id") suspend fun deleteFolder(id: Long)
+    @Query("DELETE FROM reading WHERE id = :id") suspend fun deleteReading(id: Long)
+    @Query("DELETE FROM drawing WHERE chart = :chart") suspend fun deleteDrawing(chart: String)
+
+    @Query("DELETE FROM exercise") suspend fun clearExercises()
+    @Query("DELETE FROM workout") suspend fun clearWorkouts()
+    @Query("DELETE FROM folder") suspend fun clearFolders()
+    @Query("DELETE FROM reading") suspend fun clearReadings()
+    @Query("DELETE FROM drawing") suspend fun clearDrawings()
+}
+
+@Database(entities = [ExerciseRow::class, WorkoutRow::class, FolderRow::class, ReadingRow::class, DrawingRow::class], version = 1)
+abstract class GymDatabase : RoomDatabase() {
+    abstract fun dao(): GymDao
+}
+
+@Serializable
+data class Prefs(
+    /** null follows the phone. */
+    val dark: Boolean? = null,
+    val autoRest: Boolean = true,
+    val keepScreenOn: Boolean = true,
+    val confirmDeleteSet: Boolean = false,
+    /** "Anterior" looks only at sessions of the same template. */
+    val previousFromTemplate: Boolean = false,
+    val plates: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25),
+    val widgets: List<String> = listOf("weeks", "muscles", "measure:WEIGHT"),
+)
+
+@Serializable
+data class Backup(
+    val version: Int = 1,
+    val exercises: List<Exercise>,
+    val workouts: List<Workout>,
+    val folders: List<Folder>,
+    val readings: List<Reading>,
+    val drawings: Map<String, String>,
+    val prefs: Prefs,
+)
+
+val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+class Store(context: Context, private val scope: CoroutineScope) {
+    private val db = Room.databaseBuilder(context, GymDatabase::class.java, "gym.db").build()
+    private val dao = db.dao()
+    private val prefsFile = context.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+
+    val prefs = MutableStateFlow(prefsFile.getString("prefs", null)?.let { runCatching { json.decodeFromString<Prefs>(it) }.getOrNull() } ?: Prefs())
+
+    val exercises: StateFlow<Map<Long, Exercise>> = dao.exercises()
+        .map { rows -> rows.associate { it.id to json.decodeFromString<Exercise>(it.body).copy(id = it.id) } }.keep(emptyMap())
+    val history: StateFlow<List<Workout>> = dao.workouts(Kind.DONE.name).map { it.map(::workout) }.keep(emptyList())
+    val templates: StateFlow<List<Workout>> = dao.workouts(Kind.TEMPLATE.name).map { it.map(::workout) }.keep(emptyList())
+    val folders: StateFlow<List<Folder>> = dao.folders().map { rows -> rows.map { Folder(it.id, it.name) } }.keep(emptyList())
+    val readings: StateFlow<List<Reading>> = dao.readings()
+        .map { rows -> rows.map { Reading(it.id, Measure.valueOf(it.measure), it.value, it.at) } }.keep(emptyList())
+
+    /** The session under way lives here; each change is also written, so it survives the app being killed. */
+    val active = MutableStateFlow<Workout?>(null)
+    val ready = MutableStateFlow(false)
+    private val saves = Channel<Workout?>(Channel.CONFLATED)
+
+    private fun <T> Flow<T>.keep(initial: T) = flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, initial)
+    private fun workout(row: WorkoutRow) = json.decodeFromString<Workout>(row.body).copy(id = row.id)
+    private fun row(w: Workout) = WorkoutRow(w.id, w.kind.name, w.startedAt, json.encodeToString(Workout.serializer(), w))
+    private fun row(e: Exercise) = ExerciseRow(e.id, json.encodeToString(Exercise.serializer(), e))
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            if (dao.exerciseCount() == 0) db.withTransaction {
+                seedExercises.forEach { dao.put(row(it)) }
+                val folder = dao.put(FolderRow(name = "Ejemplos"))
+                seedTemplates(folder).forEach { dao.put(row(it)) }
+            }
+            active.value = dao.active()?.let(::workout)
+            ready.value = true
+            for (session in saves) db.withTransaction {
+                dao.deleteActive()
+                if (session != null) dao.put(row(session.copy(id = 0)))
+            }
+        }
+    }
+
+    /** For writes that must finish even if the screen that asked goes away. */
+    fun run(block: suspend Store.() -> Unit) { scope.launch { block() } }
+
+    fun setActive(workout: Workout?) {
+        active.value = workout
+        saves.trySend(workout)
+    }
+
+    fun setPrefs(change: (Prefs) -> Prefs) {
+        prefs.value = change(prefs.value)
+        prefsFile.edit().putString("prefs", json.encodeToString(Prefs.serializer(), prefs.value)).apply()
+    }
+
+    /** Returns the row's id. */
+    suspend fun save(workout: Workout): Long = dao.put(row(workout)).let { if (workout.id != 0L) workout.id else it }
+    suspend fun save(exercise: Exercise): Long = dao.put(row(exercise)).let { if (exercise.id != 0L) exercise.id else it }
+    suspend fun save(folder: Folder) { dao.put(FolderRow(folder.id, folder.name)) }
+    suspend fun save(reading: Reading) { dao.put(ReadingRow(reading.id, reading.measure.name, reading.value, reading.at)) }
+    suspend fun deleteWorkout(id: Long) = dao.deleteWorkout(id)
+    suspend fun deleteReading(id: Long) = dao.deleteReading(id)
+
+    /** Its templates stay, outside any folder. */
+    suspend fun deleteFolder(id: Long) = db.withTransaction {
+        templates.value.filter { it.folderId == id }.forEach { dao.put(row(it.copy(folderId = null))) }
+        dao.deleteFolder(id)
+    }
+
+    suspend fun drawings(chart: String): String = dao.drawing(chart) ?: "[]"
+    fun saveDrawings(chart: String, body: String) {
+        scope.launch(Dispatchers.IO) { if (body == "[]") dao.deleteDrawing(chart) else dao.put(DrawingRow(chart, body)) }
+    }
+
+    suspend fun export(): String = json.encodeToString(
+        Backup.serializer(),
+        Backup(
+            exercises = exercises.value.values.toList(), workouts = history.value + templates.value, folders = folders.value,
+            readings = readings.value, drawings = dao.drawings().associate { it.chart to it.body }, prefs = prefs.value,
+        ),
+    )
+
+    /** Replaces everything. Throws before touching anything when the text is no backup. */
+    suspend fun import(text: String) {
+        val backup = json.decodeFromString(Backup.serializer(), text)
+        require(backup.exercises.isNotEmpty())
+        db.withTransaction {
+            dao.clearExercises(); dao.clearWorkouts(); dao.clearFolders(); dao.clearReadings(); dao.clearDrawings()
+            backup.exercises.forEach { dao.put(row(it)) }
+            backup.workouts.forEach { dao.put(row(it)) }
+            backup.folders.forEach { dao.put(FolderRow(it.id, it.name)) }
+            backup.readings.forEach { dao.put(ReadingRow(it.id, it.measure.name, it.value, it.at)) }
+            backup.drawings.forEach { (chart, body) -> dao.put(DrawingRow(chart, body)) }
+        }
+        setPrefs { backup.prefs }
+    }
+}

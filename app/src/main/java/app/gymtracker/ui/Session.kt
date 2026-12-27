@@ -1,0 +1,271 @@
+package app.gymtracker.ui
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gymtracker.domain.*
+import java.time.Instant
+import java.time.ZoneId
+
+@Composable
+fun SessionScreen(workout: Workout) {
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val exercises by app.store.exercises.collectAsStateWithLifecycle()
+    val prefs by app.store.prefs.collectAsStateWithLifecycle()
+    val rest by app.rest.current.collectAsStateWithLifecycle()
+    val time = now()
+    var dialog by remember { mutableStateOf<String?>(null) }
+    val view = LocalView.current
+    DisposableEffect(prefs.keepScreenOn) {
+        view.keepScreenOn = prefs.keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+    val elapsed = formatClock((time - workout.startedAt) / 1000)
+
+    fun finish(final: Workout) {
+        app.store.run {
+            val id = save(final.finished(System.currentTimeMillis()).copy(id = 0))
+            setActive(null)
+            app.rest.stop()
+            nav.sessionOpen = false
+            nav.go(Screen.Summary(id))
+        }
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ nav.sessionOpen = false }) { Icon(Icons.Default.KeyboardArrowDown, "Minimizar") }
+            FilledTonalIconButton({ dialog = "timer" }) { Icon(Icons.Default.Timer, "Temporizador") }
+            val left = rest?.left(time) ?: 0
+            Text(
+                if (left > 0) "Descanso ${formatClock((left + 999) / 1000)}" else elapsed, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = if (left > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton({ dialog = "finish" }) { Text("TERMINAR", letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold) }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Editor(workout, app.store::setActive, header = {
+            item { WorkoutHeader(workout, elapsed, app.store::setActive) }
+        }, footer = {
+            item { TextButton({ dialog = "cancel" }, Modifier.fillMaxWidth()) { Text("CANCELAR ENTRENAMIENTO", color = MaterialTheme.colorScheme.error, letterSpacing = 1.sp) } }
+        })
+    }
+
+    when (dialog) {
+        "cancel" -> Confirm("¿Descartar entrenamiento?", "Se pierde todo lo apuntado en esta sesión y no se puede deshacer.", "Descartar", danger = true, { dialog = null }) {
+            app.rest.stop()
+            app.store.setActive(null)
+            nav.sessionOpen = false
+        }
+        "timer" -> TimerDialog { dialog = null }
+        "finish" -> {
+            val pending = workout.exercises.flatMap { e -> exercises[e.exerciseId]?.let { x -> e.sets.filter { !it.done && it.isComplete(x.category) } }.orEmpty() }.map { it.uid }.toSet()
+            val done = workout.exercises.any { e -> e.sets.any { it.done } }
+            if (pending.isNotEmpty()) AlertDialog(
+                onDismissRequest = { dialog = null },
+                title = { Text("Hay series sin marcar") },
+                text = { Text(if (pending.size == 1) "Una serie tiene datos pero no está marcada como hecha." else "${pending.size} series tienen datos pero no están marcadas como hechas.") },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton({ dialog = null; finish(workout.copy(exercises = workout.exercises.map { e -> e.copy(sets = e.sets.map { if (it.uid in pending) it.copy(done = true) else it }) })) }) { Text("Marcarlas y terminar") }
+                        if (done) TextButton({ dialog = null; finish(workout) }) { Text("Terminar sin ellas", color = MaterialTheme.colorScheme.error) }
+                        TextButton({ dialog = null }) { Text("Seguir entrenando") }
+                    }
+                },
+            )
+            else if (!done) AlertDialog(
+                { dialog = null }, { TextButton({ dialog = null }) { Text("Seguir entrenando") } },
+                title = { Text("Aún no hay series hechas") }, text = { Text("Marca al menos una serie para guardar el entrenamiento, o cancélalo desde el final de la lista.") },
+            )
+            else Confirm("¿Terminar el entrenamiento?", null, "Terminar", onDismiss = { dialog = null }) { finish(workout) }
+        }
+    }
+}
+
+/** Name, note and times, with their menu. `subtitle` is the clock or the date. */
+@Composable
+fun WorkoutHeader(workout: Workout, subtitle: String, onChange: (Workout) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(workout.name, Modifier.weight(1f).clickable { dialog = "name" }, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Box {
+                IconButton({ menu = true }) { Icon(Icons.Default.MoreHoriz, "Opciones del entrenamiento", tint = MaterialTheme.colorScheme.primary) }
+                DropdownMenu(menu, { menu = false }) {
+                    MenuItem("Cambiar nombre", Icons.Default.Edit) { menu = false; dialog = "name" }
+                    if (workout.kind != Kind.TEMPLATE) MenuItem("Ajustar inicio y fin", Icons.Default.Schedule) { menu = false; dialog = "times" }
+                    MenuItem(if (workout.note.isEmpty()) "Añadir nota" else "Editar nota", Icons.Default.Description) { menu = false; dialog = "note" }
+                }
+            }
+        }
+        if (subtitle.isNotEmpty()) Muted(subtitle)
+        if (workout.note.isNotEmpty()) Text(workout.note, Modifier.clickable { dialog = "note" }.padding(vertical = 8.dp))
+    }
+    when (dialog) {
+        "name" -> TextPrompt("Nombre", workout.name, onDismiss = { dialog = null }) { onChange(workout.copy(name = it)) }
+        "note" -> TextPrompt("Nota", workout.note, singleLine = false, allowEmpty = true, onDismiss = { dialog = null }) { onChange(workout.copy(note = it)) }
+        "times" -> TimesDialog(workout, { dialog = null }, onChange)
+    }
+}
+
+fun pickMoment(context: Context, initial: Long, onPick: (Long) -> Unit) {
+    val start = Instant.ofEpochMilli(initial).atZone(ZoneId.systemDefault())
+    DatePickerDialog(context, { _, year, month, day ->
+        TimePickerDialog(context, { _, hour, minute ->
+            onPick(start.withYear(year).withDayOfYear(1).withMonth(month + 1).withDayOfMonth(day).withHour(hour).withMinute(minute).withSecond(0).toInstant().toEpochMilli())
+        }, start.hour, start.minute, true).show()
+    }, start.year, start.monthValue - 1, start.dayOfMonth).show()
+}
+
+@Composable
+private fun TimesDialog(workout: Workout, onDismiss: () -> Unit, onChange: (Workout) -> Unit) {
+    val context = LocalContext.current
+    var start by remember { mutableLongStateOf(workout.startedAt) }
+    var end by remember { mutableStateOf(workout.endedAt) }
+    val problem = when {
+        start > System.currentTimeMillis() -> "El inicio no puede ser futuro."
+        end != null && end!! < start -> "El fin no puede ser anterior al inicio."
+        else -> null
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Inicio y fin") },
+        text = {
+            Column {
+                TextButton({ pickMoment(context, start) { start = it } }) { Text("Inicio: ${millisText(start, "d MMM yyyy, H:mm")}") }
+                TextButton({ pickMoment(context, end ?: System.currentTimeMillis()) { end = it } }) { Text("Fin: ${end?.let { millisText(it, "d MMM yyyy, H:mm") } ?: "al terminar"}") }
+                if (problem != null) Text(problem, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = { TextButton({ onDismiss(); onChange(workout.copy(startedAt = start, endedAt = end)) }, enabled = problem == null) { Text("Guardar") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun TimerDialog(onDismiss: () -> Unit) {
+    val timer = LocalApp.current.rest
+    val rest by timer.current.collectAsStateWithLifecycle()
+    val left = rest?.left(now(200)) ?: 0
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Temporizador") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                if (left > 0) {
+                    Text(formatClock((left + 999) / 1000), fontSize = 52.sp, fontWeight = FontWeight.Light)
+                    LinearProgressIndicator({ (left.toFloat() / rest!!.totalMs).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                    Row {
+                        TextButton({ timer.add(-10) }) { Text("−10 s") }
+                        TextButton(timer::togglePause) { Text(if (rest?.pausedLeft == null) "Pausa" else "Seguir") }
+                        TextButton({ timer.add(10) }) { Text("+10 s") }
+                    }
+                } else listOf(listOf(30, 60, 90), listOf(120, 180, 300)).forEach { row ->
+                    Row { row.forEach { seconds -> TextButton({ timer.start(0, seconds, "") }, Modifier.weight(1f)) { Text(formatClock(seconds.toLong()), fontSize = 20.sp) } } }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Cerrar") } },
+        dismissButton = if (left > 0) ({ TextButton(timer::stop) { Text("Omitir") } }) else null,
+    )
+}
+
+/** The bar over the tabs while a session is minimised. */
+@Composable
+fun SessionBar(workout: Workout, onOpen: () -> Unit) {
+    val rest by LocalApp.current.rest.current.collectAsStateWithLifecycle()
+    val time = now()
+    val left = rest?.left(time) ?: 0
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(workout.name, fontWeight = FontWeight.Bold, maxLines = 1)
+            Muted(if (left > 0) "Descanso · ${formatClock((left + 999) / 1000)}" else formatClock((time - workout.startedAt) / 1000))
+        }
+    }
+}
+
+/** Edits a copy of a template or a finished session. */
+@Composable
+fun EditScreen(original: Workout) {
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    var draft by remember { mutableStateOf(original) }
+    var leaving by remember { mutableStateOf(false) }
+    val template = original.kind == Kind.TEMPLATE
+    val leave = { if (draft == original) nav.back() else leaving = true }
+    androidx.activity.compose.BackHandler(onBack = leave)
+    val ok = if (template) draft.exercises.isNotEmpty() else draft.exercises.any { e -> e.sets.any { it.done } }
+    Page(if (template) (if (original.id == 0L) "Nueva plantilla" else "Editar plantilla") else "Editar entrenamiento", leave, {
+        TextButton({ app.store.run { save(if (template) draft else draft.finished(draft.startedAt)) }; nav.back() }, enabled = ok) { Text("GUARDAR") }
+    }) { padding ->
+        Column(Modifier.padding(padding)) {
+            Editor(draft, { draft = it }, header = { item { WorkoutHeader(draft, if (template) "" else millisText(draft.startedAt), { draft = it }) } }, footer = {})
+        }
+    }
+    if (leaving) Confirm("¿Descartar los cambios?", null, "Descartar", danger = true, { leaving = false }) { nav.back() }
+}
+
+fun shareText(context: Context, text: String) =
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+
+fun workoutText(workout: Workout, exercises: Map<Long, Exercise>): String = buildString {
+    appendLine(workout.name)
+    appendLine(millisText(workout.startedAt))
+    for (entry in workout.exercises) {
+        val exercise = exercises[entry.exerciseId] ?: continue
+        appendLine()
+        appendLine(exercise.name)
+        entry.sets.forEach { appendLine("${it.type.letter ?: "·"} ${describeSet(exercise, it)}") }
+    }
+}
+
+@Composable
+fun SummaryScreen(id: Long) {
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val history by app.store.history.collectAsStateWithLifecycle()
+    val templates by app.store.templates.collectAsStateWithLifecycle()
+    val workout = history.firstOrNull { it.id == id }
+    var asked by remember { mutableStateOf(false) }
+    Page("", nav::back) { padding ->
+        if (workout == null) return@Page
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            item {
+                Row(verticalAlignment = Alignment.Bottom) { listOf(40, 64, 40).forEach { Icon(Icons.Default.Star, null, Modifier.size(it.dp), tint = Color(0xFFF8C630)) } }
+                Spacer(Modifier.height(12.dp))
+                Text("¡Enhorabuena!", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Muted("Este es tu entrenamiento número ${history.size}")
+                Spacer(Modifier.height(24.dp))
+                WorkoutCard(workout, history) { nav.back(); nav.go(Screen.WorkoutDetail(id)) }
+            }
+        }
+        val template = templates.firstOrNull { it.id == workout.templateId }
+        if (!asked) {
+            if (template == null) Confirm("¿Guardar como plantilla?", "Así podrás repetir este entrenamiento cuando quieras.", "Guardar", onDismiss = { asked = true }) {
+                app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null)) }
+            }
+            else if (differs(template, workout)) Confirm("¿Actualizar «${template.name}»?", "Hoy has hecho otras series, pesos o ejercicios. La plantilla puede quedarse con los de hoy.", "Actualizar", onDismiss = { asked = true }) {
+                app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null).copy(id = template.id, name = template.name, note = template.note, folderId = template.folderId)) }
+            }
+        }
+    }
+}

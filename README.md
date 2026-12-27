@@ -1,0 +1,39 @@
+# Gym Tracker
+
+App nativa de Android (Kotlin, Jetpack Compose, Room) para llevar los entrenamientos, el peso y las medidas. Todo se guarda en el móvil: la app no tiene permiso de internet.
+
+## Partes
+
+- `app/`: la app. `domain/` son los cálculos y la edición de una sesión, sin Android y con pruebas; `data/` guarda; `timer/` es el descanso y sus avisos; `ui/` son las pantallas.
+- `chart-web/`: el gráfico ampliado, TradingView Lightweight Charts con las herramientas de dibujo de Eraria. Compila a `app/src/main/assets/chart/`, que se guarda en Git para que la app compile sin Node.
+- `docs/sesion-de-entrenamiento.md`: cómo funciona una sesión en Strong y qué hace aquí cada cosa.
+
+## Compilar e instalar
+
+Hace falta JDK 17 y el SDK de Android (`local.properties` dice dónde está).
+
+```bash
+./gradlew testDebugUnitTest      # pruebas de los cálculos
+./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+La firma es la clave de depuración de este ordenador (`~/.android/debug.keystore`). Una versión compilada en otro no se instala encima: antes hay que guardar una copia desde Ajustes, desinstalar y restaurarla.
+
+## Cambiar el gráfico ampliado
+
+```bash
+cd chart-web
+npm install
+npm test && npm run typecheck && npm run build
+```
+
+Los ficheros de `src/lib/chart-drawings/`, `src/hooks/` y `drawings-primitive.ts` están copiados de Eraria sin cambios, con sus pruebas: una mejora allí se puede volver a copiar.
+
+## Decisiones
+
+- **Una sesión, una plantilla y un entrenamiento terminado son lo mismo** (`Workout`), y se guardan como JSON: se leen siempre enteros y un campo nuevo no necesita migración.
+- **La sesión en curso se escribe con cada cambio**, así que sobrevive a que Android cierre la app.
+- **El descanso acaba con una alarma exacta**, no con un servicio: suena con la pantalla apagada y la app cerrada.
+- **El peso de una mancuerna cuenta doble** en el volumen, como en Strong. Se cambia en las preferencias del ejercicio.
+- **Los ejercicios del catálogo se identifican por su línea** en `Seed.kt`: los nuevos van al final.

@@ -1,0 +1,337 @@
+package app.gymtracker.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gymtracker.domain.*
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.TextStyle
+
+@Composable
+fun TrainTab() {
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val templates by app.store.templates.collectAsStateWithLifecycle()
+    val folders by app.store.folders.collectAsStateWithLifecycle()
+    val active by app.store.active.collectAsStateWithLifecycle()
+    var naming by remember { mutableStateOf<Folder?>(null) }
+    var deleting by remember { mutableStateOf<Folder?>(null) }
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val start: (Workout?) -> Unit = { template ->
+        val go = { app.begin(nav, template, template?.id) }
+        if (active == null) go() else pending = go
+    }
+    Page("Entrenamiento") { padding ->
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Heading("Inicio rápido")
+                Spacer(Modifier.height(10.dp))
+                Button({ start(null) }, Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.small) { Text("COMENZAR UN ENTRENAMIENTO VACÍO", letterSpacing = 1.sp) }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Heading("Plantillas", Modifier.weight(1f))
+                    IconButton({ nav.go(Screen.Edit(Workout(kind = Kind.TEMPLATE, name = "Nueva plantilla"))) }) { Icon(Icons.Default.Add, "Nueva plantilla") }
+                    IconButton({ naming = Folder(name = "") }) { Icon(Icons.Default.CreateNewFolder, "Nueva carpeta") }
+                }
+            }
+            val loose = templates.filter { t -> folders.none { it.id == t.folderId } }
+            item { FolderTitle("Mis plantillas", loose.size) }
+            if (loose.isEmpty()) item {
+                Panel(onClick = { nav.go(Screen.Edit(Workout(kind = Kind.TEMPLATE, name = "Nueva plantilla"))) }) {
+                    Text("Crear una plantilla", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    Muted("O termina un entrenamiento y guárdalo como plantilla")
+                }
+            }
+            items(loose, key = { it.id }) { TemplateCard(it, folders, start) }
+            folders.forEach { folder ->
+                val inside = templates.filter { it.folderId == folder.id }
+                item(key = "folder${folder.id}") { FolderTitle(folder.name, inside.size, { naming = folder }, { deleting = folder }) }
+                items(inside, key = { it.id }) { TemplateCard(it, folders, start) }
+            }
+        }
+    }
+    naming?.let { folder -> TextPrompt(if (folder.id == 0L) "Nueva carpeta" else "Cambiar nombre", folder.name, onDismiss = { naming = null }) { app.store.run { save(folder.copy(name = it)) } } }
+    deleting?.let { folder -> Confirm("¿Eliminar «${folder.name}»?", "Sus plantillas no se borran: pasan a Mis plantillas.", "Eliminar", danger = true, { deleting = null }) { app.store.run { deleteFolder(folder.id) } } }
+    pending?.let { go -> Confirm("Ya hay un entrenamiento en curso", "Si empiezas otro, se pierde el que tienes abierto.", "Empezar otro", danger = true, { pending = null }) { app.rest.stop(); go() } }
+}
+
+@Composable
+private fun FolderTitle(name: String, count: Int, onRename: (() -> Unit)? = null, onDelete: () -> Unit = {}) = Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+    var menu by remember { mutableStateOf(false) }
+    Text("$name ($count)", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+    if (onRename != null) Box {
+        IconButton({ menu = true }) { Icon(Icons.Default.MoreHoriz, "Opciones de $name") }
+        DropdownMenu(menu, { menu = false }) {
+            MenuItem("Cambiar nombre", Icons.Default.Edit) { menu = false; onRename() }
+            MenuItem("Eliminar carpeta", Icons.Default.Delete, danger = true) { menu = false; onDelete() }
+        }
+    }
+}
+
+@Composable
+private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Workout) -> Unit) {
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val exercises by app.store.exercises.collectAsStateWithLifecycle()
+    val history by app.store.history.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<String?>(null) }
+    val last = history.firstOrNull { it.templateId == template.id }
+    val lines = template.exercises.map { "${it.sets.size} × ${exercises[it.exerciseId]?.name.orEmpty()}" }
+    Panel(onClick = { open = true }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(template.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Box {
+                IconButton({ menu = true }, Modifier.size(32.dp)) { Icon(Icons.Default.MoreHoriz, "Opciones de ${template.name}", tint = MaterialTheme.colorScheme.primary) }
+                DropdownMenu(menu, { menu = false }) {
+                    MenuItem("Editar", Icons.Default.Edit) { menu = false; nav.go(Screen.Edit(template)) }
+                    MenuItem("Duplicar", Icons.Default.ContentCopy) { menu = false; app.store.run { save(template.restarted(Kind.TEMPLATE, 0, null).copy(name = "${template.name} (copia)")) } }
+                    if (folders.isNotEmpty()) MenuItem("Mover a carpeta", Icons.Default.Folder) { menu = false; dialog = "folder" }
+                    MenuItem("Eliminar", Icons.Default.Delete, danger = true) { menu = false; dialog = "delete" }
+                }
+            }
+        }
+        Muted(lines.joinToString(", "), maxLines = 3)
+        Spacer(Modifier.height(8.dp))
+        Muted(if (last == null) "Sin hacer todavía" else "Última vez: ${millisText(last.startedAt, "d MMM yyyy")}")
+    }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text(template.name) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (template.note.isNotEmpty()) Text(template.note, Modifier.padding(bottom = 8.dp))
+                lines.forEach { Text(it, Modifier.padding(vertical = 4.dp)) }
+            }
+        },
+        confirmButton = { Button({ open = false; onStart(template) }) { Text("Empezar") } },
+        dismissButton = { TextButton({ open = false; nav.go(Screen.Edit(template)) }) { Text("Editar") } },
+    )
+    when (dialog) {
+        "delete" -> Confirm("¿Eliminar «${template.name}»?", "Los entrenamientos que hiciste con ella se conservan.", "Eliminar", danger = true, { dialog = null }) { app.store.run { deleteWorkout(template.id) } }
+        "folder" -> Choose("Mover a", listOf<Folder?>(null) + folders, folders.firstOrNull { it.id == template.folderId }, { it?.name ?: "Mis plantillas" }, { dialog = null }) { app.store.run { save(template.copy(folderId = it?.id)) } }
+    }
+}
+
+@Composable
+fun WorkoutCard(workout: Workout, history: List<Workout>, onClick: () -> Unit) {
+    val exercises by LocalApp.current.store.exercises.collectAsStateWithLifecycle()
+    val records = remember(workout, history, exercises) { recordsBroken(workout, history, exercises).values.sumOf { it.size } }
+    Panel(onClick = onClick) {
+        Text(workout.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Muted(millisText(workout.startedAt))
+        Spacer(Modifier.height(10.dp))
+        Row {
+            Text("Series", Modifier.weight(1.6f), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Text("Mejor serie", Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        }
+        workout.exercises.forEach { entry ->
+            val exercise = exercises[entry.exerciseId] ?: return@forEach
+            Row(Modifier.padding(top = 2.dp)) {
+                Muted("${entry.sets.size} × ${exercise.name}", Modifier.weight(1.6f).padding(end = 8.dp), maxLines = 1)
+                Muted(bestSet(exercise, entry)?.let { describeSet(exercise, it) } ?: "—", Modifier.weight(1f), maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Totals(workout, exercises, records)
+    }
+}
+
+@Composable
+private fun Totals(workout: Workout, exercises: Map<Long, Exercise>, records: Int) = Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+    Total(Icons.Default.Schedule, durationText((workout.endedAt ?: workout.startedAt) - workout.startedAt))
+    Total(Icons.Default.FitnessCenter, "${formatNumber(workoutVolume(workout, exercises), 1)} kg")
+    if (records > 0) Total(Icons.Default.EmojiEvents, if (records == 1) "1 récord" else "$records récords")
+}
+
+@Composable
+private fun Total(icon: ImageVector, text: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.width(5.dp))
+    Text(text, fontSize = 14.sp)
+}
+
+@Composable
+fun HistoryTab() {
+    val nav = LocalNav.current
+    val history by LocalApp.current.store.history.collectAsStateWithLifecycle()
+    Page("Historial", actions = { IconButton({ nav.go(Screen.Calendar) }) { Icon(Icons.Default.CalendarMonth, "Calendario") } }) { padding ->
+        if (history.isEmpty()) return@Page Empty("Aún no hay entrenamientos", "Los que termines aparecerán aquí.", Modifier.padding(padding).padding(top = 120.dp))
+        val months = remember(history) { history.groupBy { YearMonth.from(dayOf(it.startedAt)) } }
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            months.forEach { (month, workouts) ->
+                item(key = month.toString()) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Heading(monthTitle(month), Modifier.weight(1f))
+                        Muted(if (workouts.size == 1) "1 entrenamiento" else "${workouts.size} entrenamientos")
+                    }
+                }
+                items(workouts, key = { it.id }) { w -> WorkoutCard(w, history) { nav.go(Screen.WorkoutDetail(w.id)) } }
+            }
+        }
+    }
+}
+
+private fun monthTitle(month: YearMonth) =
+    month.month.getDisplayName(TextStyle.FULL_STANDALONE, SPANISH).replaceFirstChar { it.uppercase(SPANISH) } + if (month.year == LocalDate.now().year) "" else " ${month.year}"
+
+/** Trained days in green; a tap shows what was done that day. */
+@Composable
+fun CalendarScreen() {
+    val nav = LocalNav.current
+    val history by LocalApp.current.store.history.collectAsStateWithLifecycle()
+    val days = remember(history) { history.groupBy { dayOf(it.startedAt) } }
+    val today = LocalDate.now()
+    val current = YearMonth.now()
+    val first = days.keys.minOrNull()?.let(YearMonth::from)?.takeIf { it < current.minusMonths(11) } ?: current.minusMonths(11)
+    val months = remember(first, current) { generateSequence(current) { it.minusMonths(1) }.takeWhile { it >= first }.toList() }
+    var chosen by remember { mutableStateOf(today.takeIf { it in days } ?: days.keys.maxOrNull() ?: today) }
+    Page("Calendario", nav::back) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.SHORT, SPANISH).uppercase(SPANISH), Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+            }
+            LazyColumn(Modifier.weight(1.25f), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                items(months, key = { it.toString() }) { month -> Month(month, days.keys, chosen, today) { chosen = it } }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val done = days[chosen].orEmpty()
+                item { Heading(millisText(chosen.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), "EEEE, d 'de' MMMM")) }
+                if (done.isEmpty()) item { Muted("Ese día no entrenaste.") }
+                items(done, key = { it.id }) { w -> WorkoutCard(w, history) { nav.go(Screen.WorkoutDetail(w.id)) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Month(month: YearMonth, trained: Set<LocalDate>, chosen: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) = Column(Modifier.padding(bottom = 14.dp)) {
+    val count = trained.count { YearMonth.from(it) == month }
+    Row(Modifier.padding(vertical = 6.dp)) {
+        Text(monthTitle(month), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+        if (count > 0) Muted(if (count == 1) "1 día" else "$count días")
+    }
+    val blanks = month.atDay(1).dayOfWeek.value - 1
+    (List<LocalDate?>(blanks) { null } + (1..month.lengthOfMonth()).map(month::atDay)).chunked(7).forEach { week ->
+        Row {
+            repeat(7) { i ->
+                val day = week.getOrNull(i)
+                Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
+                    if (day != null) Box(
+                        Modifier.size(38.dp).clip(CircleShape).background(if (day in trained) Green else Color.Transparent)
+                            .then(if (day == chosen) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else if (day == today) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+                            .clickable(enabled = day <= today) { onPick(day) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "${day.dayOfMonth}", fontWeight = if (day in trained) FontWeight.Bold else FontWeight.Normal,
+                            color = if (day in trained) Color.White else if (day > today) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WorkoutDetailScreen(id: Long) {
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val context = LocalContext.current
+    val history by app.store.history.collectAsStateWithLifecycle()
+    val exercises by app.store.exercises.collectAsStateWithLifecycle()
+    val active by app.store.active.collectAsStateWithLifecycle()
+    val workout = history.firstOrNull { it.id == id }
+    var menu by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<String?>(null) }
+    val records = remember(workout, history, exercises) { workout?.let { recordsBroken(it, history, exercises) }.orEmpty() }
+    Page("", nav::back, {
+        if (workout != null) {
+            IconButton({ shareText(context, workoutText(workout, exercises)) }) { Icon(Icons.Default.Share, "Compartir") }
+            Box {
+                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Más opciones") }
+                DropdownMenu(menu, { menu = false }) {
+                    MenuItem("Editar", Icons.Default.Edit) { menu = false; nav.go(Screen.Edit(workout)) }
+                    MenuItem("Guardar como plantilla", Icons.Default.BookmarkAdd) { menu = false; app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null)) }; dialog = "saved" }
+                    MenuItem("Eliminar", Icons.Default.Delete, danger = true) { menu = false; dialog = "delete" }
+                }
+            }
+        }
+    }) { padding ->
+        if (workout == null) return@Page
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp)) {
+                item {
+                    Text(workout.name, fontSize = 28.sp, lineHeight = 34.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Muted(millisText(workout.startedAt))
+                    if (workout.note.isNotEmpty()) Text(workout.note, Modifier.padding(top = 10.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Totals(workout, exercises, records.values.sumOf { it.size })
+                }
+                items(workout.exercises, key = { it.uid }) { entry ->
+                    val exercise = exercises[entry.exerciseId] ?: return@items
+                    val weights = exercise.category.fields == Fields.WEIGHT_REPS && exercise.category != Category.ASSISTED_BODYWEIGHT
+                    Column(Modifier.padding(top = 20.dp)) {
+                        Row {
+                            Text(exercise.name, Modifier.weight(1f).clickable { nav.go(Screen.ExerciseDetail(exercise.id)) }, fontWeight = FontWeight.SemiBold)
+                            if (weights) Text("1RM", fontWeight = FontWeight.SemiBold)
+                        }
+                        if (entry.superset != null) Muted("Superserie")
+                        if (entry.note.isNotEmpty()) Muted(entry.note)
+                        entry.sets.forEachIndexed { i, set ->
+                            Row(Modifier.padding(top = 6.dp)) {
+                                Text(set.type.letter ?: "${entry.sets.take(i + 1).count { it.type != SetType.WARMUP }}", Modifier.width(28.dp), color = setTypeColor[set.type] ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(describeSet(exercise, set), Modifier.weight(1f))
+                                if (weights && set.type != SetType.WARMUP) Muted("${Math.round(oneRepMax(set.weight ?: 0.0, set.reps ?: 0))}")
+                            }
+                            records[set.uid]?.let { broken ->
+                                FlowRow(Modifier.padding(start = 28.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    broken.forEach { RecordChip(it.label) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val again = { app.rest.stop(); app.begin(nav, workout, workout.templateId) }
+            Button({ if (active == null) again() else dialog = "again" }, Modifier.fillMaxWidth().padding(16.dp).height(50.dp), shape = MaterialTheme.shapes.small) { Text("REALIZAR DE NUEVO", letterSpacing = 1.sp) }
+            if (dialog == "again") Confirm("Ya hay un entrenamiento en curso", "Si empiezas otro, se pierde el que tienes abierto.", "Empezar otro", danger = true, { dialog = null }, again)
+        }
+    }
+    when (dialog) {
+        "delete" -> Confirm("¿Eliminar este entrenamiento?", "Desaparece del historial, del calendario y de las gráficas. No se puede deshacer.", "Eliminar", danger = true, { dialog = null }) { nav.back(); app.store.run { deleteWorkout(id) } }
+        "saved" -> AlertDialog({ dialog = null }, { TextButton({ dialog = null }) { Text("Vale") } }, text = { Text("Guardado en Mis plantillas.") })
+    }
+}
+
+@Composable
+private fun RecordChip(text: String) = Row(
+    Modifier.clip(CircleShape).background(Color(0x3326B99A)).border(1.dp, Color(0xFF26B99A), CircleShape).padding(horizontal = 9.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(Icons.Default.EmojiEvents, "Récord", Modifier.size(13.dp), tint = Color(0xFF26B99A))
+    Spacer(Modifier.width(4.dp))
+    Text(text, color = Color(0xFF26B99A), fontSize = 13.sp)
+}
