@@ -1,9 +1,13 @@
 package app.gymtracker.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -13,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -26,6 +31,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gymtracker.data.Store
 import app.gymtracker.data.englishNames
 import app.gymtracker.domain.*
+import app.gymtracker.timer.WeighInReminder
 import app.gymtracker.widget.WeightWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,6 +51,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 
 @Composable
@@ -418,6 +428,8 @@ fun SettingsScreen() {
             SwitchRow(t("Confirmar al eliminar series", "Confirm before deleting sets"), null, prefs.confirmDeleteSet) { on -> app.store.setPrefs { it.copy(confirmDeleteSet = on) } }
             Option(t("Serie anterior", "Previous set"), if (prefs.previousFromTemplate) t("Misma plantilla", "Same template") else t("Cualquier entrenamiento", "Any workout")) { dialog = "previous" }
             Option(t("Discos disponibles", "Available plates"), prefs.plates.joinToString(" · ") { formatNumber(it) }) { dialog = "plates" }
+            Section(t("Peso", "Weight"))
+            WeighInRow(prefs.weighIn) { next -> app.store.setPrefs { it.copy(weighIn = next) } }
             val widgets = remember { AppWidgetManager.getInstance(context) }
             if (widgets.isRequestPinAppWidgetSupported) Option(t("Widget de peso", "Weight widget"), t("Ponlo en la pantalla de inicio y apunta tu peso sin abrir la app", "Put it on the home screen and log your weight without opening the app")) {
                 widgets.requestPinAppWidget(ComponentName(context, WeightWidget::class.java), null, null)
@@ -486,6 +498,43 @@ fun SettingsScreen() {
             }
         }
     }
+}
+
+/** The weigh-in reminder: whether it is on, its time and its days. It needs leave to notify, asked for when it is turned on. */
+@Composable
+private fun WeighInRow(weighIn: WeighIn, onChange: (WeighIn) -> Unit) {
+    val context = LocalContext.current
+    var refused by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) onChange(weighIn.copy(enabled = true)) else refused = true }
+    SwitchRow(t("Recordatorio para pesarte", "Weigh-in reminder"), t("Si ese día ya te has pesado, no avisa", "It stays quiet once you have weighed in that day"), weighIn.enabled) { on ->
+        when {
+            !on || WeighInReminder.allowed(context) -> onChange(weighIn.copy(enabled = on))
+            Build.VERSION.SDK_INT >= 33 -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else -> refused = true
+        }
+    }
+    if (weighIn.enabled) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Muted(t("A las", "At"))
+            TextButton({ android.app.TimePickerDialog(context, { _, hour, min -> onChange(weighIn.copy(minute = hour * 60 + min)) }, weighIn.minute / 60, weighIn.minute % 60, true).show() }) { Text(minuteText(weighIn.minute), fontSize = 16.sp) }
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            DayOfWeek.entries.forEach { day ->
+                val on = day.value in weighIn.days
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                        .toggleable(on, role = Role.Checkbox) { onChange(weighIn.copy(days = if (on) (weighIn.days - day.value).ifEmpty { weighIn.days } else (weighIn.days + day.value).sorted())) }
+                        .semantics { contentDescription = day.getDisplayName(TextStyle.FULL, Lang.locale) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(day.getDisplayName(TextStyle.NARROW, Lang.locale), color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+    if (refused) AlertDialog(
+        { refused = false }, { TextButton({ refused = false; context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }) { Text(t("Abrir ajustes", "Open settings")) } },
+        dismissButton = { TextButton({ refused = false }) { Text(t("Cancelar", "Cancel")) } },
+        text = { Text(t("Para avisarte, la app necesita permiso para enviar notificaciones.", "To remind you, the app needs leave to send notifications.")) },
+    )
 }
 
 /** One window: its screen, its two times and whether it is on. */

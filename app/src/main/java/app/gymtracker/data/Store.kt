@@ -76,6 +76,7 @@ data class Prefs(
     /** Which tab the app opens on, by the time of day. */
     val start: List<StartWindow> = DEFAULT_START,
     val startOtherwise: HomeTab = HomeTab.TRAIN,
+    val weighIn: WeighIn = WeighIn(),
     val autoRest: Boolean = true,
     val keepScreenOn: Boolean = true,
     val sounds: Boolean = true,

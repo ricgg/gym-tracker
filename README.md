@@ -16,7 +16,7 @@ App nativa de Android para llevar los entrenamientos, el peso y las medidas. En 
 - **Sesiones:** series de calentamiento, decrecientes y al fallo, superseries, RPE, calculadora de discos, notas, cronómetro y descansos con aviso y vibración en 3, 2 y 1, también con la app cerrada.
 - **118 ejercicios** con su dibujo, que en la ficha hace el movimiento, y los que tú crees. <img src="docs/images/movimiento.gif" width="90" align="right" alt="Un ejercicio en movimiento">
 - **Plantillas** con carpetas, iconos y colores.
-- **Peso y medidas** en un toque, con widget para la pantalla de inicio.
+- **Peso y medidas** en un toque, con widget para la pantalla de inicio y un recordatorio opcional.
 - **Gráficos** con líneas de tendencia, regla y medias móviles, sobre TradingView Lightweight Charts™.
 - **Calendario, racha, récords, 1RM estimado** y mapa de músculos.
 - **Copia de seguridad** en un archivo, para guardarla o pasarla a otro móvil.

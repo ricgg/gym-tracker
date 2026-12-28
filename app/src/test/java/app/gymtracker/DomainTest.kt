@@ -339,4 +339,14 @@ class StrongImportTest {
         assertEquals(45.36, readWeights("fecha;peso (lb)\n1/12/2026;100", emptyList(), MADRID).readings.single().value, 1e-9)
         assertThrows(IllegalArgumentException::class.java) { readWeights("a,b\n1,2", emptyList(), MADRID) }
     }
+
+    @Test fun `the weigh-in reminder finds its next day and hour`() {
+        val monday = LocalDateTime.of(2026, 12, 28, 7, 0)
+        val every = WeighIn(enabled = true, minute = 8 * 60 + 30)
+        assertNull(WeighIn().next(monday))
+        assertEquals(monday.withHour(8).withMinute(30), every.next(monday))
+        assertEquals(monday.plusDays(1).withHour(8).withMinute(30), every.next(monday.withHour(8).withMinute(30)))
+        assertEquals(LocalDateTime.of(2027, 1, 1, 8, 30), every.copy(days = listOf(5)).next(monday))
+        assertEquals(monday.plusDays(7).withHour(8).withMinute(30), every.copy(days = listOf(1)).next(monday.withHour(9)))
+    }
 }
