@@ -373,6 +373,13 @@ fun SettingsScreen() {
             Heading(t("Apariencia", "Appearance"))
             Option(t("Idioma", "Language"), languageName(prefs.language)) { dialog = "language" }
             Option(t("Tema", "Theme"), themeName(prefs.dark)) { dialog = "theme" }
+            Section(t("Pantalla al abrir", "Opening screen"))
+            Muted(t("Con un entrenamiento en curso, la app se abre siempre en él.", "With a workout in progress, the app always opens on it."))
+            prefs.start.forEachIndexed { i, window ->
+                fun change(next: StartWindow) = app.store.setPrefs { p -> p.copy(start = p.start.mapIndexed { j, w -> if (j == i) next else w }) }
+                StartRow(window, ::change)
+            }
+            Option(t("El resto del día", "The rest of the day"), prefs.startOtherwise.label) { dialog = "start" }
             Section(t("Entrenamiento", "Workout"))
             SwitchRow(t("Descanso automático", "Automatic rest"), t("Empieza al marcar una serie", "Starts when you tick a set"), prefs.autoRest) { on -> app.store.setPrefs { it.copy(autoRest = on) } }
             SwitchRow(t("Pantalla encendida", "Keep screen on"), t("Mientras la sesión está abierta", "While the workout is open"), prefs.keepScreenOn) { on -> app.store.setPrefs { it.copy(keepScreenOn = on) } }
@@ -394,6 +401,7 @@ fun SettingsScreen() {
     }
     when (dialog) {
         "language" -> Choose("Idioma · Language", listOf(null, "es", "en"), prefs.language, ::languageName, { dialog = null }) { value -> app.store.setPrefs { it.copy(language = value) } }
+        "start" -> Choose(t("El resto del día", "The rest of the day"), HomeTab.entries, prefs.startOtherwise, { it.label }, { dialog = null }) { value -> app.store.setPrefs { it.copy(startOtherwise = value) } }
         "theme" -> Choose(t("Tema", "Theme"), listOf(null, true, false), prefs.dark, ::themeName, { dialog = null }) { value -> app.store.setPrefs { it.copy(dark = value) } }
         "previous" -> Choose(t("La columna Anterior muestra", "The Previous column shows"), listOf(false, true), prefs.previousFromTemplate, { if (it) t("La última vez con la misma plantilla", "The last time with the same template") else t("La última vez en cualquier entrenamiento", "The last time in any workout") }, { dialog = null }) { value -> app.store.setPrefs { it.copy(previousFromTemplate = value) } }
         "plates" -> AlertDialog({ dialog = null }, { TextButton({ dialog = null }) { Text(t("Hecho", "Done")) } }, title = { Text(t("Discos disponibles", "Available plates")) }, text = {
@@ -413,6 +421,27 @@ fun SettingsScreen() {
             }
         }
     }
+}
+
+/** One window: its screen, its two times and whether it is on. */
+@Composable
+private fun StartRow(window: StartWindow, onChange: (StartWindow) -> Unit) {
+    val context = LocalContext.current
+    var choosing by remember { mutableStateOf(false) }
+    fun pick(minute: Int, onPick: (Int) -> Unit) = android.app.TimePickerDialog(context, { _, hour, min -> onPick(hour * 60 + min) }, minute / 60, minute % 60, true).show()
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(window.tab.label, Modifier.clickable { choosing = true }.padding(top = 6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Muted(t("De", "From"))
+                TextButton({ pick(window.from) { onChange(window.copy(from = it)) } }, enabled = window.enabled) { Text(minuteText(window.from), fontSize = 16.sp) }
+                Muted(t("a", "to"))
+                TextButton({ pick(window.to) { onChange(window.copy(to = it)) } }, enabled = window.enabled) { Text(minuteText(window.to), fontSize = 16.sp) }
+            }
+        }
+        Switch(window.enabled, { onChange(window.copy(enabled = it)) })
+    }
+    if (choosing) Choose(t("Pantalla", "Screen"), HomeTab.entries, window.tab, { it.label }, { choosing = false }) { onChange(window.copy(tab = it)) }
 }
 
 private fun languageName(code: String?) = when (code) { null -> t("Como el móvil", "Same as phone"); "es" -> "Español"; else -> "English" }

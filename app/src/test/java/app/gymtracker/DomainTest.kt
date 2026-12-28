@@ -257,4 +257,13 @@ class EditTest {
         assertEquals(app.gymtracker.data.seedExercises.size, icons.size)
         assertTrue(icons.all { icon -> icon.any { it.color == 'b' } && icon.any { it.color == 'm' } && icon.all { s -> s.points.isNotEmpty() && s.points.all { (x, y) -> x in 0f..100f && y in 0f..100f } } })
     }
+
+    @Test fun `the opening screen follows the time of day`() {
+        fun at(hour: Int, minute: Int = 0, windows: List<StartWindow> = DEFAULT_START) = startTab(windows, HomeTab.PROFILE, hour * 60 + minute)
+        assertEquals(listOf(HomeTab.PROFILE, HomeTab.MEASURES, HomeTab.MEASURES, HomeTab.PROFILE), listOf(at(5, 59), at(6), at(11, 59), at(12)))
+        assertEquals(HomeTab.TRAIN, at(18))
+        assertEquals(HomeTab.PROFILE, at(18, 0, DEFAULT_START.map { it.copy(enabled = false) }))
+        val night = listOf(StartWindow(HomeTab.HISTORY, 22 * 60, 2 * 60))
+        assertEquals(listOf(HomeTab.HISTORY, HomeTab.HISTORY, HomeTab.PROFILE), listOf(at(23, 0, night), at(1, 0, night), at(2, 0, night)))
+    }
 }

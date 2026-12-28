@@ -71,6 +71,9 @@ data class Prefs(
     val language: String? = null,
     /** null follows the phone. */
     val dark: Boolean? = null,
+    /** Which tab the app opens on, by the time of day. */
+    val start: List<StartWindow> = DEFAULT_START,
+    val startOtherwise: HomeTab = HomeTab.TRAIN,
     val autoRest: Boolean = true,
     val keepScreenOn: Boolean = true,
     val sounds: Boolean = true,

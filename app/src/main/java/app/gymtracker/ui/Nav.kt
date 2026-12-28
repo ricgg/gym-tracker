@@ -19,12 +19,27 @@ sealed interface Screen {
     data object Settings : Screen
 }
 
+private const val FRESH_AFTER_MS = 10 * 60_000L
+
 class Nav : ViewModel() {
-    var tab by mutableIntStateOf(2)
+    var tab by mutableIntStateOf(HomeTab.TRAIN.ordinal)
     val stack = mutableStateListOf<Screen>()
     var sessionOpen by mutableStateOf(false)
     /** The session whose end was already celebrated, so coming back to its summary is quiet. */
     var celebrated = 0L
+
+    /** When the app was last left; 0 when it has just been started. */
+    private var leftAt = 0L
+
+    fun left(now: Long) { leftAt = now }
+
+    /** Whether coming back now counts as opening the app: not after a moment away, nor over something half written. */
+    fun isFreshOpen(now: Long): Boolean = now - leftAt >= FRESH_AFTER_MS && stack.none { it is Screen.Edit || it is Screen.ExerciseForm }
+
+    fun openOn(tab: HomeTab) {
+        stack.clear()
+        this.tab = tab.ordinal
+    }
 
     fun go(screen: Screen) { stack += screen }
     fun back() { stack.removeLastOrNull() }

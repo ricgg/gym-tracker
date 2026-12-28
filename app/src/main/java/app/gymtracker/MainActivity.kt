@@ -1,6 +1,5 @@
 package app.gymtracker
 
-import app.gymtracker.domain.t
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color
@@ -23,25 +22,50 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import app.gymtracker.domain.HomeTab
+import app.gymtracker.domain.startTab
 import app.gymtracker.timer.OPEN_SESSION
 import app.gymtracker.ui.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.LocalTime
 
-private val TABS get() = listOf(
-    t("Perfil", "Profile") to Icons.Default.Person, t("Historial", "History") to Icons.Default.Schedule, t("Entrenar", "Train") to Icons.Default.Add,
-    t("Ejercicios", "Exercises") to Icons.Default.FitnessCenter, t("Medidas", "Measures") to Icons.Default.Straighten,
-)
+private val ICONS = listOf(Icons.Default.Person, Icons.Default.Schedule, Icons.Default.Add, Icons.Default.FitnessCenter, Icons.Default.Straighten)
 
 class MainActivity : ComponentActivity() {
     private val nav: Nav by viewModels()
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         openSession(intent)
     }
 
     /** From a notification: straight to the session. */
     private fun openSession(intent: Intent?) {
         if (intent?.action == OPEN_SESSION) nav.sessionOpen = true
+    }
+
+    /** Opening the app lands on the session under way or, without one, on the tab for this time of day. */
+    override fun onStart() {
+        super.onStart()
+        val app = application as GymApp
+        if (intent?.action == OPEN_SESSION || !nav.isFreshOpen(System.currentTimeMillis())) return
+        val prefs = app.store.prefs.value
+        val now = LocalTime.now()
+        nav.openOn(startTab(prefs.start, prefs.startOtherwise, now.hour * 60 + now.minute))
+        lifecycleScope.launch {
+            app.store.ready.first { it }
+            if (app.store.active.value != null) nav.sessionOpen = true
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        nav.left(System.currentTimeMillis())
+        // A notification's request is for that opening only.
+        intent = Intent()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,8 +130,8 @@ private fun Root() {
         }
         if (session != null) SessionBar(session) { nav.sessionOpen = true }
         if (screen == null) NavigationBar {
-            TABS.forEachIndexed { i, (label, icon) ->
-                NavigationBarItem(nav.tab == i, { nav.tab = i }, { Icon(icon, null) }, label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            HomeTab.entries.forEachIndexed { i, tab ->
+                NavigationBarItem(nav.tab == i, { nav.tab = i }, { Icon(ICONS[i], null) }, label = { Text(tab.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
         } else if (screen !is Screen.Edit) Spacer(Modifier.navigationBarsPadding())
     }
