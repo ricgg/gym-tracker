@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gymtracker.data.Store
+import app.gymtracker.data.englishNames
 import app.gymtracker.domain.*
 import app.gymtracker.widget.WeightWidget
 import kotlinx.coroutines.Dispatchers
@@ -368,6 +369,23 @@ fun SettingsScreen() {
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importing = it }
+    var strong by remember { mutableStateOf<StrongImport?>(null) }
+    val history by app.store.history.collectAsStateWithLifecycle()
+    val pickStrong = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val read = runCatching {
+                withContext(Dispatchers.IO) {
+                    val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                    readStrong(text, app.store.exercises.value.values, englishNames, app.store.history.value)
+                }
+            }.getOrNull()
+            when {
+                read == null -> message = t("Ese archivo no es una exportación de Strong.", "That file isn't a Strong export.")
+                read.workouts.isEmpty() -> message = t("Ya tienes todos los entrenamientos de ese archivo.", "You already have every workout in that file.")
+                else -> strong = read
+            }
+        }
+    }
     Page(t("Ajustes", "Settings"), nav::back) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
             Heading(t("Apariencia", "Appearance"))
@@ -395,6 +413,9 @@ fun SettingsScreen() {
             Muted(t("Todo se guarda solo en este móvil. Si desinstalas la app se borra: guarda una copia de vez en cuando.", "Everything is kept on this phone only. Uninstalling the app deletes it: save a backup now and then."))
             Option(t("Guardar copia", "Save backup"), t("Un archivo con todo, para otro móvil o por si acaso", "One file with everything, for another phone or just in case")) { export.launch("gym-tracker-${LocalDate.now()}.json") }
             Option(t("Restaurar copia", "Restore backup"), t("Sustituye todo lo que hay en la app", "Replaces everything in the app")) { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+            Option(t("Importar de Strong", "Import from Strong"), t("El archivo CSV que exporta Strong. Se añade a lo que ya tienes", "The CSV file Strong exports. It adds to what you have")) { pickStrong.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }
+            val imported = history.count { it.source == FROM_STRONG }
+            if (imported > 0) Option(t("Quitar lo importado de Strong", "Remove what came from Strong"), t("$imported entrenamientos", "$imported workouts")) { dialog = "unstrong" }
             Section(t("Acerca de", "About"))
             Text(t("Los gráficos ampliados usan TradingView Lightweight Charts™, Copyright © 2025 TradingView, Inc., con licencia Apache 2.0. https://www.tradingview.com/", "Expanded charts use TradingView Lightweight Charts™, Copyright © 2025 TradingView, Inc., under the Apache 2.0 licence. https://www.tradingview.com/"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -402,6 +423,7 @@ fun SettingsScreen() {
     when (dialog) {
         "language" -> Choose("Idioma · Language", listOf(null, "es", "en"), prefs.language, ::languageName, { dialog = null }) { value -> app.store.setPrefs { it.copy(language = value) } }
         "start" -> Choose(t("El resto del día", "The rest of the day"), HomeTab.entries, prefs.startOtherwise, { it.label }, { dialog = null }) { value -> app.store.setPrefs { it.copy(startOtherwise = value) } }
+        "unstrong" -> Confirm(t("¿Quitar los entrenamientos importados?", "Remove the imported workouts?"), t("Se borran los que vinieron de Strong. Los hechos aquí se conservan, y puedes volver a importar el archivo.", "Those that came from Strong are deleted. The ones done here stay, and you can import the file again."), t("Quitar", "Remove"), danger = true, { dialog = null }) { app.store.run { removeStrong() } }
         "theme" -> Choose(t("Tema", "Theme"), listOf(null, true, false), prefs.dark, ::themeName, { dialog = null }) { value -> app.store.setPrefs { it.copy(dark = value) } }
         "previous" -> Choose(t("La columna Anterior muestra", "The Previous column shows"), listOf(false, true), prefs.previousFromTemplate, { if (it) t("La última vez con la misma plantilla", "The last time with the same template") else t("La última vez en cualquier entrenamiento", "The last time in any workout") }, { dialog = null }) { value -> app.store.setPrefs { it.copy(previousFromTemplate = value) } }
         "plates" -> AlertDialog({ dialog = null }, { TextButton({ dialog = null }) { Text(t("Hecho", "Done")) } }, title = { Text(t("Discos disponibles", "Available plates")) }, text = {
@@ -411,6 +433,22 @@ fun SettingsScreen() {
         })
     }
     message?.let { text -> AlertDialog({ message = null }, { TextButton({ message = null }) { Text(t("Vale", "OK")) } }, text = { Text(text) }) }
+    strong?.let { found ->
+        fun day(at: Long) = millisText(at, "d MMM yyyy")
+        val new = found.newExercises.size
+        Confirm(
+            t("¿Importar ${found.workouts.size} entrenamientos?", "Import ${found.workouts.size} workouts?"),
+            t("Del ${day(found.workouts.minOf { it.startedAt })} al ${day(found.workouts.maxOf { it.startedAt })}.", "From ${day(found.workouts.minOf { it.startedAt })} to ${day(found.workouts.maxOf { it.startedAt })}.") +
+                (if (new > 0) t(" Se crean $new ejercicios que no tenías.", " $new exercises you didn't have are created.") else "") +
+                (if (found.alreadyHere > 0) t(" ${found.alreadyHere} ya estaban y no se repiten.", " ${found.alreadyHere} were already here and aren't repeated.") else "") +
+                t(" Lo que ya tienes no cambia, y puedes deshacerlo desde aquí.", " What you have doesn't change, and you can undo it from here."),
+            t("Importar", "Import"), onDismiss = { strong = null },
+        ) {
+            scope.launch {
+                message = runCatching { app.store.addFromStrong(found) }.fold({ t("Importados ${found.workouts.size} entrenamientos.", "Imported ${found.workouts.size} workouts.") }, { t("No se ha podido importar. No se ha cambiado nada.", "The import failed. Nothing was changed.") })
+            }
+        }
+    }
     importing?.let { uri ->
         Confirm(t("¿Restaurar esta copia?", "Restore this backup?"), t("Se borra todo lo que hay ahora en la app y se pone lo de la copia. No se puede deshacer.", "Everything in the app now is deleted and replaced by the backup. This can't be undone."), t("Restaurar", "Restore"), danger = true, { importing = null }) {
             scope.launch {

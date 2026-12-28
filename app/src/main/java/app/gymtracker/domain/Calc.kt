@@ -105,6 +105,20 @@ fun recordsBroken(workout: Workout, history: List<Workout>, exercises: Map<Long,
     return broken
 }
 
+/** `recordsBroken` for every session at once, by workout id: one pass in order, as a long history is too slow to go over for each. */
+fun allRecordsBroken(history: List<Workout>, exercises: Map<Long, Exercise>): Map<Long, Map<Long, List<RecordType>>> {
+    val best = mutableMapOf<Pair<Long, RecordType>, Double>()
+    return history.sortedBy { it.startedAt }.associate { workout ->
+        val broken = mutableMapOf<Long, MutableList<RecordType>>()
+        for (id in workout.exercises.map { it.exerciseId }.distinct()) for ((type, record) in bestRecords(exercises[id] ?: continue, listOf(workout))) {
+            val old = best[id to type] ?: 0.0
+            if (record.value > old + 1e-6) broken.getOrPut(record.set.uid) { mutableListOf() } += type
+            best[id to type] = maxOf(old, record.value)
+        }
+        workout.id to broken
+    }
+}
+
 /** The latest finished entry of an exercise before `before`; from the same template only when asked. */
 fun previousEntry(exerciseId: Long, history: List<Workout>, before: Long, templateId: Long? = null): ExerciseEntry? =
     history.asSequence()

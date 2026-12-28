@@ -70,14 +70,18 @@ fun parseMotion(line: String): Motion {
     return Motion(parts[0][0] == 'c', parts[0].drop(1).toInt(), listOf(first) + rest)
 }
 
-private fun motion(context: Context, exercise: Exercise): Motion? = if (exercise.custom) null else
-    context.assets.open("exercise-motion.txt").bufferedReader().useLines { it.drop((exercise.id - 1).toInt()).firstOrNull() }?.takeIf { it.isNotBlank() }?.let(::parseMotion)
+/** Its own drawing or, for a custom exercise, the one it borrows, if any. */
+private val Exercise.drawnAs: Long? get() = if (custom) drawing else id
+
+private fun motion(context: Context, exercise: Exercise): Motion? = exercise.drawnAs?.let { line ->
+    context.assets.open("exercise-motion.txt").bufferedReader().useLines { it.drop((line - 1).toInt()).firstOrNull() }?.takeIf { it.isNotBlank() }?.let(::parseMotion)
+}
 
 /** The drawing doing the exercise; a tap stops it. Still when the phone has animations turned off. */
 @Composable
 fun ExerciseMotion(exercise: Exercise, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val motion = remember(exercise.id) { motion(context, exercise) } ?: return ExerciseIcon(exercise, size, modifier)
+    val motion = remember(exercise.drawnAs) { motion(context, exercise) } ?: return ExerciseIcon(exercise, size, modifier)
     val allowed = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
     var playing by remember { mutableStateOf(allowed) }
     var elapsed by remember { mutableLongStateOf(0L) }
@@ -110,7 +114,7 @@ private val dark = mapOf('b' to Color(0xFF8FA3B8), 'f' to Color(0xFF5F748A), 'm'
 @Composable
 fun ExerciseIcon(exercise: Exercise, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val strokes = remember(exercise.id, exercise.custom) { if (exercise.custom) null else icons(context).getOrNull((exercise.id - 1).toInt()) }
+    val strokes = remember(exercise.drawnAs) { exercise.drawnAs?.let { icons(context).getOrNull((it - 1).toInt()) } }
     if (strokes == null) return BadgeIcon(badgeOf(exercise.bodyPart), HIGHLIGHT, size, modifier)
     val night = MaterialTheme.colorScheme.background.luminance() < .5f
     val colors = if (night) dark else light

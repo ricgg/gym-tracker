@@ -136,9 +136,9 @@ private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Wor
 }
 
 @Composable
-fun WorkoutCard(workout: Workout, history: List<Workout>, onClick: () -> Unit) {
+fun WorkoutCard(workout: Workout, onClick: () -> Unit) {
     val exercises by LocalApp.current.store.exercises.collectAsStateWithLifecycle()
-    val records = remember(workout, history, exercises) { recordsBroken(workout, history, exercises).values.sumOf { it.size } }
+    val records = LocalApp.current.store.records.collectAsStateWithLifecycle().value[workout.id]?.values?.sumOf { it.size } ?: 0
     Panel(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (workout.icon != null) BadgeIcon(workout.icon, workout.color, 42.dp, Modifier.padding(end = 12.dp))
@@ -193,7 +193,7 @@ fun HistoryTab() {
                         Muted(if (workouts.size == 1) t("1 entrenamiento", "1 workout") else t("${workouts.size} entrenamientos", "${workouts.size} workouts"))
                     }
                 }
-                items(workouts, key = { it.id }) { w -> WorkoutCard(w, history) { nav.go(Screen.WorkoutDetail(w.id)) } }
+                items(workouts, key = { it.id }) { w -> WorkoutCard(w) { nav.go(Screen.WorkoutDetail(w.id)) } }
             }
         }
     }
@@ -229,7 +229,7 @@ fun CalendarScreen() {
         ModalBottomSheet({ open = null }, containerColor = MaterialTheme.colorScheme.background) {
             LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Heading(dayTitle(day)) }
-                items(days[day].orEmpty(), key = { it.id }) { w -> WorkoutCard(w, history) { open = null; nav.go(Screen.WorkoutDetail(w.id)) } }
+                items(days[day].orEmpty(), key = { it.id }) { w -> WorkoutCard(w) { open = null; nav.go(Screen.WorkoutDetail(w.id)) } }
             }
         }
     }
@@ -280,7 +280,7 @@ fun WorkoutDetailScreen(id: Long) {
     val workout = history.firstOrNull { it.id == id }
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
-    val records = remember(workout, history, exercises) { workout?.let { recordsBroken(it, history, exercises) }.orEmpty() }
+    val records = app.store.records.collectAsStateWithLifecycle().value[id].orEmpty()
     Page("", nav::back, {
         if (workout != null) {
             IconButton({ shareText(context, workoutText(workout, exercises)) }) { Icon(Icons.Default.Share, t("Compartir", "Share")) }

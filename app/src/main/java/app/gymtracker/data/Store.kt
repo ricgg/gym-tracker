@@ -41,6 +41,8 @@ interface GymDao {
     @Query("SELECT * FROM drawing") suspend fun drawings(): List<DrawingRow>
     @Query("SELECT COUNT(*) FROM exercise") suspend fun exerciseCount(): Int
 
+    @Query("SELECT MAX(id) FROM exercise") suspend fun lastExerciseId(): Long?
+
     @Upsert suspend fun put(row: ExerciseRow): Long
     @Upsert suspend fun put(row: WorkoutRow): Long
     @Upsert suspend fun put(row: FolderRow): Long
@@ -119,6 +121,8 @@ class Store(context: Context, private val scope: CoroutineScope) {
     val exercises: StateFlow<Map<Long, Exercise>> = dao.exercises()
         .combine(language) { rows, _ -> rows.associate { it.id to localized(json.decodeFromString<Exercise>(it.body).copy(id = it.id)) } }.keep(emptyMap())
     val history: StateFlow<List<Workout>> = dao.workouts(Kind.DONE.name).map { it.map(::workout) }.keep(emptyList())
+    /** The records each finished session broke, by workout and set. */
+    val records: StateFlow<Map<Long, Map<Long, List<RecordType>>>> = combine(history, exercises) { h, e -> allRecordsBroken(h, e) }.keep(emptyMap())
     val templates: StateFlow<List<Workout>> = dao.workouts(Kind.TEMPLATE.name).combine(language) { rows, _ -> rows.map { workout(it).let { w -> w.copy(name = localizedExample(w.name)) } } }.keep(emptyList())
     val folders: StateFlow<List<Folder>> = dao.folders().combine(language) { rows, _ -> rows.map { Folder(it.id, localizedExample(it.name)) } }.keep(emptyList())
     val readings: StateFlow<List<Reading>> = dao.readings()
@@ -195,7 +199,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
     suspend fun save(workout: Workout): Long = dao.put(row(workout)).let { if (workout.id != 0L) workout.id else it }
     suspend fun save(exercise: Exercise): Long {
         // The user's own start far from the catalogue, which can then grow without meeting them.
-        val id = if (exercise.id != 0L) exercise.id else maxOf(FIRST_CUSTOM_ID, (exercises.value.keys.maxOrNull() ?: 0) + 1)
+        val id = if (exercise.id != 0L) exercise.id else maxOf(FIRST_CUSTOM_ID, (dao.lastExerciseId() ?: 0) + 1)
         dao.put(row(exercise.copy(id = id)))
         return id
     }
@@ -214,6 +218,16 @@ class Store(context: Context, private val scope: CoroutineScope) {
         templates.value.filter { it.folderId == id }.forEach { dao.put(row(it.copy(folderId = null))) }
         dao.deleteFolder(id)
     }
+
+    /** Adds everything or nothing. */
+    suspend fun addFromStrong(import: StrongImport) = db.withTransaction {
+        val ids = import.newExercises.associate { it.id to save(it.copy(id = 0, stickyNote = import.stickyNotes[it.id].orEmpty())) }
+        for ((id, note) in import.stickyNotes) exercises.value[id]?.takeIf { it.stickyNote.isEmpty() }?.let { save(it.copy(stickyNote = note)) }
+        for (w in import.workouts) save(w.copy(exercises = w.exercises.map { it.copy(exerciseId = ids[it.exerciseId] ?: it.exerciseId) }))
+    }
+
+    /** Takes the imported sessions out again; exercises and notes stay. */
+    suspend fun removeStrong() = db.withTransaction { history.value.filter { it.source == FROM_STRONG }.forEach { dao.deleteWorkout(it.id) } }
 
     suspend fun drawings(chart: String): String = dao.drawing(chart) ?: "[]"
     fun saveDrawings(chart: String, body: String) {

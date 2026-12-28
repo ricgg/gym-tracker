@@ -278,3 +278,56 @@ class EditTest {
         }
     }
 }
+
+class StrongImportTest {
+    private val seeds = app.gymtracker.data.seedExercises
+    private fun read(csv: String, history: List<Workout> = emptyList()) = readStrong(csv, seeds, app.gymtracker.data.englishNames, history, MADRID)
+    private val head = "Date,Timezone,Workout,Workout Duration (s),Group,Exercise,Set,Weight (kg),Reps,RPE,Distance (m),Duration (s),Rest Timer (s),Workout Notes,Exercise Notes\n"
+    private val file = head + listOf(
+        "2025-01-10 18:00:00,Europe/Zurich (+01:00),\"Pecho, Hombro\",3600,,Bench Press (Dumbbell),W,10,12,,,,60,,",
+        "2025-01-10 18:00:00,Europe/Zurich (+01:00),\"Pecho, Hombro\",3600,,Bench Press (Dumbbell),1,20,10,9.5,,,120,,",
+        "2025-01-10 18:00:00,Europe/Zurich (+01:00),\"Pecho, Hombro\",3600,,Push Up,F,-0,15,,,,,,",
+        "2025-01-10 18:00:00,Europe/Zurich (+01:00),\"Pecho, Hombro\",3600,,Colgarse,1,0,45,,,,120,,",
+        "2025-07-10 18:00:00,Europe/Madrid (+02:00) [device],Espalda,1800,,Lat Pulldown (Machine),1,50,10,,,,120,,\"Asiento 5\n\n---\n\nSubir a \"\"55\"\"\"",
+        "2025-07-10 18:00:00,Europe/Madrid (+02:00) [device],Espalda,1800,,Algo mío,1,5,10,,,,,,",
+    ).joinToString("\n")
+
+    @Test fun `reads sessions with their time, sets and notes`() {
+        val (workouts, created, notes) = read(file)
+        assertEquals(listOf("Pecho, Hombro", "Espalda"), workouts.map { it.name })
+        assertEquals("2025-01-10T17:00:00Z", java.time.Instant.ofEpochMilli(workouts[0].startedAt).toString())
+        assertEquals("2025-07-10T16:00:00Z", java.time.Instant.ofEpochMilli(workouts[1].startedAt).toString())
+        assertEquals(3_600_000L, workouts[0].endedAt!! - workouts[0].startedAt)
+        val (bench, push, hang) = workouts[0].exercises
+        assertEquals(listOf(SetType.WARMUP to 10.0, SetType.NORMAL to 20.0), bench.sets.map { it.type to it.weight!! })
+        assertEquals(9.5, bench.sets[1].rpe!!, 0.0)
+        assertEquals(SetType.FAILURE to 15, push.sets.single().let { it.type to it.reps })
+        assertNull(push.sets.single().weight)
+        assertEquals(45, hang.sets.single().seconds)
+        assertEquals("Dead Hang", app.gymtracker.data.englishNames[hang.exerciseId])
+        assertEquals(listOf("Jalón al pecho (máquina)", "Algo mío"), created.map { it.name })
+        assertEquals("Lat Pulldown", app.gymtracker.data.englishNames[created[0].drawing])
+        assertEquals("Asiento 5\nSubir a \"55\"", notes[created[0].id])
+    }
+
+    @Test fun `importing twice adds nothing and other files are refused`() {
+        val first = read(file)
+        val again = read(file, first.workouts)
+        assertEquals(0 to 2, again.workouts.size to again.alreadyHere)
+        assertTrue(again.newExercises.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { read("a,b\n1,2") }
+    }
+
+    @Test fun `no two of Strong's exercises end up as one`() {
+        val names = listOf("Lat Pulldown (Machine)", "Lat Pulldown (Cable)", "Triceps Extension (Cable)", "Triceps Extension (Machine)", "Triceps Extension (Dumbbell)", "Triceps Pushdown (Machine)",
+            "Triceps Pushdown (Cable - Straight Bar)", "Preacher Curl (Machine)", "Preacher Curl (Dumbbell)", "Preacher Curl (Barbell)", "Bicep Curl (Machine)", "Bicep Curl (Dumbbell)", "Chest Fly", "Chest Fly (Dumbbell)", "Crunch", "Crunches puteros", "Crunches Verticales")
+        val done = read(head + names.joinToString("\n") { "2025-01-10 18:00:00,(+01:00),x,60,,$it,1,5,5,,,,,," })
+        assertEquals(names.size, done.workouts.single().exercises.map { it.exerciseId }.toSet().size)
+    }
+
+    @Test fun `records in one pass match those worked out one by one`() {
+        val history = (1..20).map { d -> session(d.toLong(), d, if (d % 3 == 0) press else squat, done(50.0 + (d * 7) % 11, 5 + d % 4), done(60.0, d % 6 + 1)) }
+        val every = allRecordsBroken(history, all)
+        for (w in history) assertEquals(recordsBroken(w, history, all).mapValues { it.value.toSet() }, every.getValue(w.id).mapValues { it.value.toSet() })
+    }
+}

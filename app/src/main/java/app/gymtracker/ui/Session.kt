@@ -276,7 +276,7 @@ fun SummaryScreen(id: Long) {
                 Text(t("¡Enhorabuena!", "Congratulations!"), fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Muted(t("Este es tu entrenamiento número ${history.size}", "This is workout number ${history.size}"))
                 Spacer(Modifier.height(24.dp))
-                WorkoutCard(workout, history) { nav.back(); nav.go(Screen.WorkoutDetail(id)) }
+                WorkoutCard(workout) { nav.back(); nav.go(Screen.WorkoutDetail(id)) }
             }
         }
         if (fresh) Confetti()

@@ -76,6 +76,8 @@ data class Exercise(
     val barKg: Double = 20.0,
     /** The time a first set starts with. */
     val targetSec: Int? = null,
+    /** The catalogue exercise whose drawing a custom one borrows. */
+    val drawing: Long? = null,
 )
 
 @Serializable
@@ -123,6 +125,8 @@ data class Workout(
     val color: Long? = null,
     /** The user's body weight then, for exercises that lift it. */
     val bodyweight: Double? = null,
+    /** The app it was imported from. */
+    val source: String? = null,
     val exercises: List<ExerciseEntry> = emptyList(),
 )
 

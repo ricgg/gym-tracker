@@ -157,6 +157,8 @@ private val english: Map<Long, Pair<String, String>> =
 private val byId = seedExercises.associateBy { it.id }
 private val spanishExamples = EXAMPLES_ENGLISH.entries.associate { it.value to it.key }
 
+val englishNames: Map<Long, String> = english.mapValues { it.value.first }
+
 /** A catalogue exercise in the language on screen, whichever it was saved in; a text its user wrote stays as it is. */
 fun localized(exercise: Exercise): Exercise {
     val (nameEn, howEn) = english[exercise.id] ?: return exercise
