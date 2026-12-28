@@ -57,6 +57,10 @@ d(curl_simple)
 - `d(…, ms=4200)` cambia lo que dura. Los de aguantar, como la plancha, respiran: un `v` muy pequeño y lento.
 - `d(…, turns=850, still=…)` es para lo que da vueltas (correr, pedalear): `now` va de 0 a 1 en 850 ms y vuelve a empezar, y `still` es el dibujo quieto.
 
+## Ejercicios que crea el usuario
+
+No llevan dibujo propio: enseñan el icono de su músculo o, si `Exercise.drawing` tiene el número de uno del catálogo, el dibujo de ese. Así toman uno parecido los que llegan de Strong (`StrongImport.kt`).
+
 ## Qué mirar al revisar
 
 - Que se reconozca a 48 píxeles, que es como sale en la lista.
