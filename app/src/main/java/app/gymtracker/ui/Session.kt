@@ -176,6 +176,8 @@ private fun TimerDialog(onDismiss: () -> Unit) {
     val timer = LocalApp.current.rest
     val rest by timer.current.collectAsStateWithLifecycle()
     val left = rest?.left(now(200)) ?: 0
+    // Worked out here and not while drawing: by then the timer may be gone (skipped, or over).
+    val share = rest?.let { (left.toFloat() / it.totalMs).coerceIn(0f, 1f) } ?: 0f
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Temporizador", "Timer")) },
@@ -183,7 +185,7 @@ private fun TimerDialog(onDismiss: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 if (left > 0) {
                     Text(formatClock((left + 999) / 1000), fontSize = 52.sp, fontWeight = FontWeight.Light)
-                    LinearProgressIndicator({ (left.toFloat() / rest!!.totalMs).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                    LinearProgressIndicator({ share }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
                     Row {
                         TextButton({ timer.add(-10) }) { Text("−10 s") }
                         TextButton(timer::togglePause) { Text(if (rest?.pausedLeft == null) t("Pausa", "Pause") else t("Seguir", "Resume")) }
