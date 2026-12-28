@@ -1,6 +1,9 @@
 package app.gymtracker.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -36,7 +39,7 @@ private sealed interface Picking {
 val setTypeColor = mapOf(SetType.WARMUP to Color(0xFFF5A623), SetType.DROP to Color(0xFF9B51E0), SetType.FAILURE to Color(0xFFEF5350))
 private val supersetColors = listOf(Color(0xFF5C6F82), Color(0xFF26A69A), Color(0xFFAB47BC), Color(0xFFFFA726), Color(0xFF42A5F5))
 val REST_CHOICES = listOf(0, 15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600)
-fun restText(seconds: Int?) = if (seconds == null || seconds == 0) "Sin descanso" else formatClock(seconds.toLong())
+fun restText(seconds: Int?) = if (seconds == null || seconds == 0) t("Sin descanso", "No rest") else formatClock(seconds.toLong())
 
 /**
  * The exercises and sets of a session, a template or a finished session. Ticks show in all but
@@ -85,6 +88,18 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
 
     val order = workout.exercises.flatMap { e -> exercises[e.exerciseId]?.let { x -> e.sets.flatMap { s -> fieldsOf(x.category).map { Focus(s.uid, it) } } }.orEmpty() }
     val focused = focus?.let { f -> workout.exercises.firstNotNullOfOrNull { e -> e.sets.firstOrNull { it.uid == f.setUid }?.let { Triple(e, it, f.field) } } }
+    // When a rest ends with its controls open, they give way to the keypad on the set that comes next, as in Strong.
+    var restedSet by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(rest) {
+        val current = rest
+        if (current != null) restedSet = current.setUid
+        else if (restPad) {
+            restPad = false
+            latest.exercises.firstOrNull { e -> e.sets.any { it.uid == restedSet } }?.let { latest.nextUp(it.uid) }?.let { (e, s) ->
+                exercises[e.exerciseId]?.let { focus = Focus(s.uid, fieldsOf(it.category).first()) }
+            }
+        }
+    }
     BackHandler(focused != null || restPad) { focus = null; restPad = false }
 
     fun setField(value: Double?) = focus?.let { f -> update(latest.editSet(f.setUid) { it.write(f.field, value) }) }
@@ -111,9 +126,9 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
             val up = next.nextUp(entry.uid)
             app.rest.start(set.uid, set.restSec!!, up?.let { (e, s) ->
                 val x = exercises[e.exerciseId]
-                val target = s.takeIf { x != null && it.isComplete(x.category) } ?: previousSet(e.sets, e.sets.indexOf(s), previous[e.exerciseId])
-                "Siguiente: ${x?.name.orEmpty()}" + if (x != null && target != null) " · ${describeSet(x, target.copy(rpe = null))}" else ""
-            } ?: "Última serie hecha")
+                val target = s.takeIf { x != null && it.isComplete(x.category) } ?: suggestedSet(e.sets, e.sets.indexOf(s), previous[e.exerciseId])
+                t("Siguiente: ${x?.name.orEmpty()}", "Next: ${x?.name.orEmpty()}") + if (x != null && target != null) " · ${describeSet(x, target.copy(rpe = null))}" else ""
+            } ?: t("Última serie hecha", "Last set done"))
         }
     }
 
@@ -148,7 +163,7 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
                 )
             }
             item {
-                TextButton({ focus = null; picking = Picking.Add }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("AÑADIR EJERCICIO", letterSpacing = 1.sp) }
+                TextButton({ focus = null; picking = Picking.Add }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(t("AÑADIR EJERCICIO", "ADD EXERCISE"), letterSpacing = 1.sp) }
             }
             footer()
         }
@@ -160,13 +175,13 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
                 onKey = { key -> field.press(typed.orEmpty(), key).let { typed = it; setField(field.parse(it)) } },
                 onErase = { (typed ?: field.typedFrom(set.read(field))).dropLast(1).let { typed = it; setField(field.parse(it)) } },
                 onStep = { step ->
-                    val base = set.read(field) ?: previousSet(entry.sets, entry.sets.indexOf(set), previous[entry.exerciseId])?.read(field) ?: 0.0
+                    val base = set.read(field) ?: suggestedSet(entry.sets, entry.sets.indexOf(set), previous[entry.exerciseId])?.read(field) ?: 0.0
                     typed = null
                     setField(Math.round((base + step).coerceAtLeast(0.0) * 100) / 100.0)
                 },
                 onRpe = { value -> update(latest.editSet(set.uid) { it.copy(rpe = value) }) },
                 onPlates = {
-                    val weight = set.weight ?: previousSet(entry.sets, entry.sets.indexOf(set), previous[entry.exerciseId])?.weight
+                    val weight = set.weight ?: suggestedSet(entry.sets, entry.sets.indexOf(set), previous[entry.exerciseId])?.weight
                     if (weight != null && exercise != null) plates = weight to exercise.barKg
                 },
                 onNext = { focus = order.getOrNull(order.indexOf(focus) + 1) },
@@ -201,10 +216,10 @@ private fun EntryCard(
             if (ticks) Box {
                 val metric = entry.metric
                 val previousVolume = previous?.let { entryVolume(exercise, it, workout.bodyweight) }
-                if (metric == null) IconButton({ metrics = true }) { Icon(Icons.Default.Timeline, "Métrica de enfoque", tint = MaterialTheme.colorScheme.primary) }
+                if (metric == null) IconButton({ metrics = true }) { Icon(Icons.Default.Timeline, t("Métrica de enfoque", "Focus metric"), tint = MaterialTheme.colorScheme.primary) }
                 else TextButton({ metrics = true }) { Text(metricValue(metric, exercise, entry, workout.bodyweight, previousVolume)) }
                 DropdownMenu(metrics, { metrics = false }) {
-                    Muted("Métrica de enfoque", Modifier.padding(12.dp, 4.dp))
+                    Muted(t("Métrica de enfoque", "Focus metric"), Modifier.padding(12.dp, 4.dp))
                     Metric.entries.forEach { option ->
                         DropdownMenuItem(
                             { Text(option.label) },
@@ -215,12 +230,12 @@ private fun EntryCard(
                 }
             }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Default.MoreHoriz, "Opciones de ${exercise.name}", tint = MaterialTheme.colorScheme.primary) }
+                IconButton({ menu = true }) { Icon(Icons.Default.MoreHoriz, t("Opciones de ${exercise.name}", "Options for ${exercise.name}"), tint = MaterialTheme.colorScheme.primary) }
                 DropdownMenu(menu, { menu = false }) {
                     fun pick(action: () -> Unit) = { menu = false; action() }
-                    MenuItem(if (entry.note.isEmpty()) "Añadir nota" else "Editar nota", Icons.Default.Description, onClick = pick { dialog = "note" })
-                    MenuItem(if (exercise.stickyNote.isEmpty()) "Añadir nota fija" else "Editar nota fija", Icons.Default.PushPin, onClick = pick { dialog = "sticky" })
-                    if (exercise.category.fields == Fields.WEIGHT_REPS) MenuItem("Añadir calentamiento", Icons.Default.Whatshot, onClick = pick {
+                    MenuItem(if (entry.note.isEmpty()) t("Añadir nota", "Add note") else t("Editar nota", "Edit note"), Icons.Default.Description, onClick = pick { dialog = "note" })
+                    MenuItem(if (exercise.stickyNote.isEmpty()) t("Añadir nota fija", "Add sticky note") else t("Editar nota fija", "Edit sticky note"), Icons.Default.PushPin, onClick = pick { dialog = "sticky" })
+                    if (exercise.category.fields == Fields.WEIGHT_REPS) MenuItem(t("Añadir calentamiento", "Add warm-up sets"), Icons.Default.Whatshot, onClick = pick {
                         val working = entry.sets.firstOrNull { it.type != SetType.WARMUP }
                         val weight = working?.weight ?: previous?.sets?.firstOrNull { it.counts }?.weight
                         val minimum = if (exercise.category == Category.BARBELL) exercise.barKg else 2.5
@@ -229,16 +244,16 @@ private fun EntryCard(
                             e.copy(sets = steps.map { (kg, reps) -> SetEntry(newUid(), SetType.WARMUP, kg, reps, restSec = exercise.warmupRestSec) } + e.sets)
                         })
                     })
-                    MenuItem("Tiempos de descanso", Icons.Default.Timer, onClick = pick { dialog = "rest" })
+                    MenuItem(t("Tiempos de descanso", "Rest times"), Icons.Default.Timer, onClick = pick { dialog = "rest" })
                     HorizontalDivider()
-                    MenuItem("Reemplazar ejercicio", Icons.Default.SwapHoriz, onClick = pick(onReplace))
-                    if (entry.superset == null) { if (workout.exercises.size > 1) MenuItem("Crear superserie", Icons.Default.Link, onClick = pick { dialog = "superset" }) }
-                    else MenuItem("Salir de la superserie", Icons.Default.LinkOff, onClick = pick { onUpdate(latest.leaveSuperset(entry.uid)) })
-                    if (workout.exercises.first().uid != entry.uid) MenuItem("Mover arriba", Icons.Default.ArrowUpward, onClick = pick { onUpdate(latest.moveExercise(entry.uid, -1)) })
-                    if (workout.exercises.last().uid != entry.uid) MenuItem("Mover abajo", Icons.Default.ArrowDownward, onClick = pick { onUpdate(latest.moveExercise(entry.uid, 1)) })
+                    MenuItem(t("Reemplazar ejercicio", "Replace exercise"), Icons.Default.SwapHoriz, onClick = pick(onReplace))
+                    if (entry.superset == null) { if (workout.exercises.size > 1) MenuItem(t("Crear superserie", "Create superset"), Icons.Default.Link, onClick = pick { dialog = "superset" }) }
+                    else MenuItem(t("Salir de la superserie", "Leave superset"), Icons.Default.LinkOff, onClick = pick { onUpdate(latest.leaveSuperset(entry.uid)) })
+                    if (workout.exercises.first().uid != entry.uid) MenuItem(t("Mover arriba", "Move up"), Icons.Default.ArrowUpward, onClick = pick { onUpdate(latest.moveExercise(entry.uid, -1)) })
+                    if (workout.exercises.last().uid != entry.uid) MenuItem(t("Mover abajo", "Move down"), Icons.Default.ArrowDownward, onClick = pick { onUpdate(latest.moveExercise(entry.uid, 1)) })
                     HorizontalDivider()
-                    MenuItem("Preferencias", Icons.Default.Tune, onClick = pick { dialog = "prefs" })
-                    MenuItem("Eliminar ejercicio", Icons.Default.Close, danger = true, onClick = pick { dialog = "delete" })
+                    MenuItem(t("Preferencias", "Preferences"), Icons.Default.Tune, onClick = pick { dialog = "prefs" })
+                    MenuItem(t("Eliminar ejercicio", "Remove exercise"), Icons.Default.Close, danger = true, onClick = pick { dialog = "delete" })
                 }
             }
         }
@@ -246,40 +261,40 @@ private fun EntryCard(
         if (entry.note.isNotEmpty()) NoteLine(entry.note, sticky = false) { dialog = "note" }
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column1("SERIE", Modifier.width(46.dp))
-            Column1("ANTERIOR", Modifier.weight(1.15f))
+            Column1(t("SERIE", "SET"), Modifier.width(46.dp))
+            Column1(t("ANTERIOR", "PREVIOUS"), Modifier.weight(1.15f))
             fields.forEach { Column1(if (it == Field.WEIGHT) weightTitle(exercise.category) else it.title, Modifier.weight(1f)) }
             if (ticks) Icon(Icons.Default.Check, null, Modifier.width(48.dp).size(18.dp))
         }
         entry.sets.forEachIndexed { index, set ->
             key(set.uid) {
                 SetRow(
-                    set, number = entry.sets.take(index + 1).count { it.type != SetType.WARMUP }, exercise, previousSet(entry.sets, index, previous), fields, ticks,
+                    set, number = entry.sets.take(index + 1).count { it.type != SetType.WARMUP }, exercise, previousSet(entry.sets, index, previous), suggestedSet(entry.sets, index, previous), fields, ticks,
                     focusedField = focus?.takeIf { it.setUid == set.uid }?.field, typed, confirmDelete,
                     onType = { type -> onUpdate(latest.editSet(set.uid) { it.copy(type = type, restSec = if (type == SetType.DROP) null else it.restSec) }) },
                     onUsePrevious = { p -> onUpdate(latest.editSet(set.uid) { it.copy(weight = p.weight, reps = p.reps, seconds = p.seconds, km = p.km, kmh = p.kmh) }) },
                     onFocus = { onFocus(set, it) },
-                    onTick = { onTick(set, previousSet(entry.sets, index, previous)) },
+                    onTick = { onTick(set, suggestedSet(entry.sets, index, previous)) },
                     onNoRest = { onUpdate(latest.editSet(set.uid) { it.copy(restSec = null) }) },
                     onDelete = { onUpdate(latest.removeSet(set.uid)); if (rest?.setUid == set.uid) app.rest.stop() },
                 )
                 if (workout.kind == Kind.ACTIVE && !set.done && Field.TIME in fields) {
-                    val previousSet = previousSet(entry.sets, index, previous)
-                    RunLine(set, set.seconds ?: previousSet?.seconds) { onRun(set, previousSet) }
+                    val suggested = suggestedSet(entry.sets, index, previous)
+                    RunLine(set, set.seconds ?: suggested?.seconds) { onRun(set, suggested) }
                 }
                 RestLine(set, rest?.takeIf { it.setUid == set.uid && !it.work }, onRest) { seconds -> onUpdate(latest.editSet(set.uid) { it.copy(restSec = seconds.takeIf { s -> s > 0 }) }) }
             }
         }
         val nextRest = entry.sets.lastOrNull { it.type != SetType.WARMUP }?.let { it.restSec ?: 0 } ?: exercise.restSec
         TextButton({ onUpdate(latest.addSet(entry.uid, exercise)) }, Modifier.fillMaxWidth()) {
-            Text("AÑADIR SERIE" + if (nextRest > 0) " (${restText(nextRest)})" else "", letterSpacing = 1.sp)
+            Text(t("AÑADIR SERIE", "ADD SET") + if (nextRest > 0) " (${restText(nextRest)})" else "", letterSpacing = 1.sp)
         }
     }
 
     when (dialog) {
-        "note" -> TextPrompt("Nota de hoy", entry.note, singleLine = false, allowEmpty = true, onDismiss = { dialog = null }) { text -> onUpdate(latest.edit(entry.uid) { it.copy(note = text) }) }
-        "sticky" -> TextPrompt("Nota fija del ejercicio", exercise.stickyNote, singleLine = false, allowEmpty = true, onDismiss = { dialog = null }) { text -> app.store.run { save(exercise.copy(stickyNote = text)) } }
-        "delete" -> Confirm("¿Eliminar ${exercise.name}?", "Se quitan también sus series.", "Eliminar", danger = true, { dialog = null }) { onUpdate(latest.removeExercise(entry.uid)) }
+        "note" -> TextPrompt(t("Nota de hoy", "Today's note"), entry.note, singleLine = false, allowEmpty = true, onDismiss = { dialog = null }) { text -> onUpdate(latest.edit(entry.uid) { it.copy(note = text) }) }
+        "sticky" -> TextPrompt(t("Nota fija del ejercicio", "Exercise's sticky note"), exercise.stickyNote, singleLine = false, allowEmpty = true, onDismiss = { dialog = null }) { text -> app.store.run { save(exercise.copy(stickyNote = text)) } }
+        "delete" -> Confirm(t("¿Eliminar ${exercise.name}?", "Remove ${exercise.name}?"), t("Se quitan también sus series.", "Its sets go too."), t("Eliminar", "Delete"), danger = true, { dialog = null }) { onUpdate(latest.removeExercise(entry.uid)) }
         "prefs" -> ExercisePrefs(exercise, { dialog = null }) { app.store.run { save(it) } }
         "rest" -> RestDialog(exercise, { dialog = null }) { working, warmup ->
             onUpdate(latest.edit(entry.uid) { e -> e.copy(sets = e.sets.map { it.copy(restSec = (if (it.type == SetType.WARMUP) warmup else working).takeIf { s -> s > 0 }) }) })
@@ -304,14 +319,14 @@ private fun NoteLine(text: String, sticky: Boolean, onClick: () -> Unit) = Row(
         .background(if (sticky) Color(0x33F5C542) else MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick).padding(10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (sticky) Icon(Icons.Default.PushPin, "Nota fija", Modifier.padding(end = 8.dp).size(16.dp))
+    if (sticky) Icon(Icons.Default.PushPin, t("Nota fija", "Sticky note"), Modifier.padding(end = 8.dp).size(16.dp))
     Text(text, fontSize = 14.sp)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SetRow(
-    set: SetEntry, number: Int, exercise: Exercise, previous: SetEntry?, fields: List<Field>, ticks: Boolean, focusedField: Field?, typed: String?, confirmDelete: Boolean,
+    set: SetEntry, number: Int, exercise: Exercise, previous: SetEntry?, suggested: SetEntry?, fields: List<Field>, ticks: Boolean, focusedField: Field?, typed: String?, confirmDelete: Boolean,
     onType: (SetType) -> Unit, onUsePrevious: (SetEntry) -> Unit, onFocus: (Field) -> Unit, onTick: () -> Unit, onNoRest: () -> Unit, onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -323,7 +338,7 @@ private fun SetRow(
         positionalThreshold = { it * .45f },
     )
     SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, backgroundContent = {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) { Text("Eliminar", color = Color.White) }
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) { Text(t("Eliminar", "Delete"), color = Color.White) }
     }) {
         Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).background(if (set.done && ticks) Green.copy(alpha = .13f) else Color.Transparent).padding(horizontal = 8.dp, vertical = 5.dp),
@@ -341,14 +356,14 @@ private fun SetRow(
                             leadingIcon = { Text(type.letter!!, color = setTypeColor.getValue(type), fontWeight = FontWeight.Bold) },
                             trailingIcon = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (set.type == type) Icon(Icons.Default.Check, "Elegido")
-                                    IconButton({ menu = false; help = type }) { Icon(Icons.AutoMirrored.Filled.Help, "Qué es ${type.label}") }
+                                    if (set.type == type) Icon(Icons.Default.Check, t("Elegido", "Chosen"))
+                                    IconButton({ menu = false; help = type }) { Icon(Icons.AutoMirrored.Filled.Help, t("Qué es ${type.label}", "What ${type.label} means")) }
                                 }
                             },
                         )
                     }
-                    if (set.restSec != null) MenuItem("Quitar descanso", Icons.Default.TimerOff) { menu = false; onNoRest() }
-                    MenuItem("Eliminar serie", Icons.Default.Close, danger = true) { menu = false; remove.value() }
+                    if (set.restSec != null) MenuItem(t("Quitar descanso", "Remove rest"), Icons.Default.TimerOff) { menu = false; onNoRest() }
+                    MenuItem(t("Eliminar serie", "Delete set"), Icons.Default.Close, danger = true) { menu = false; remove.value() }
                 }
             }
             Text(
@@ -359,7 +374,7 @@ private fun SetRow(
             fields.forEach { field ->
                 val active = focusedField == field
                 val value = set.read(field)
-                val shown = if (active && typed != null && field != Field.TIME) typed else field.text(value)
+                val shown = if (active && typed != null && field != Field.TIME) decimal(typed) else field.text(value)
                 Box(
                     Modifier.weight(1f).padding(horizontal = 4.dp).height(38.dp).clip(RoundedCornerShape(14.dp))
                         .background(if (set.done && ticks) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
@@ -367,7 +382,7 @@ private fun SetRow(
                         .clickable { onFocus(field) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (shown.isEmpty()) Text(field.text(previous?.read(field)), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f), fontSize = 17.sp)
+                    if (shown.isEmpty()) Text(field.text(suggested?.read(field)), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f), fontSize = 17.sp)
                     else Text(shown, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                     if (field == fields.last() && set.rpe != null) Text(
                         "@${formatNumber(set.rpe)}", Modifier.align(Alignment.BottomEnd).padding(end = 4.dp), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp,
@@ -378,11 +393,11 @@ private fun SetRow(
                 Modifier.width(48.dp).height(38.dp).padding(horizontal = 4.dp).clip(RoundedCornerShape(14.dp))
                     .background(if (set.done) Green else MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onTick),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Check, if (set.done) "Serie hecha" else "Marcar serie", tint = if (set.done) Color.White else MaterialTheme.colorScheme.onSurfaceVariant) }
+            ) { Icon(Icons.Default.Check, if (set.done) t("Serie hecha", "Set done") else t("Marcar serie", "Tick set"), tint = if (set.done) Color.White else MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
-    help?.let { type -> AlertDialog({ help = null }, { TextButton({ help = null }) { Text("Entendido") } }, title = { Text(type.label) }, text = { Text(type.help) }) }
-    if (confirming) Confirm("¿Eliminar la serie?", null, "Eliminar", danger = true, { confirming = false }, onDelete)
+    help?.let { type -> AlertDialog({ help = null }, { TextButton({ help = null }) { Text(t("Entendido", "Got it")) } }, title = { Text(type.label) }, text = { Text(type.help) }) }
+    if (confirming) Confirm(t("¿Eliminar la serie?", "Delete the set?"), null, t("Eliminar", "Delete"), danger = true, { confirming = false }, onDelete)
 }
 
 /** Under a timed set: starts it, then shows it running towards its goal, if it has one, until stopped. */
@@ -399,38 +414,46 @@ private fun RunLine(set: SetEntry, goal: Int?, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Stop, null)
                 Text(formatClock(ran / 1000) + (if (goal != null) " / ${formatClock(goal.toLong())}" else ""), Modifier.padding(horizontal = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Parar", fontWeight = FontWeight.Medium)
+                Text(t("Parar", "Stop"), fontWeight = FontWeight.Medium)
             }
         } else Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.PlayArrow, null, tint = Green)
-            Text(if (goal == null) "Iniciar cronómetro" else "Iniciar ${formatClock(goal.toLong())}", Modifier.padding(start = 6.dp), fontWeight = FontWeight.SemiBold)
+            Text(if (goal == null) t("Iniciar cronómetro", "Start stopwatch") else t("Iniciar ${formatClock(goal.toLong())}", "Start ${formatClock(goal.toLong())}"), Modifier.padding(start = 6.dp), fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
-/** Under each set: its rest time, or the countdown while it runs. */
+/**
+ * Under each set: its rest as a thin line. While it runs the line swells into a bar that empties,
+ * pushing the list down; when it ends it shrinks back, green and part of the finished set.
+ */
 @Composable
 private fun RestLine(set: SetEntry, rest: Rest?, onRunning: () -> Unit, onPick: (Int) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
-    if (rest != null) {
-        val left = rest.left(now(200))
-        if (left > 0) {
-            val share = (left.toFloat() / rest.totalMs).coerceIn(0f, 1f)
-            Box(Modifier.fillMaxWidth().padding(14.dp, 5.dp).height(34.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onRunning), contentAlignment = Alignment.Center) {
+    val time = if (rest != null) now(100) else 0
+    val left = rest?.left(time) ?: 0
+    val running = rest != null && left > 0
+    if (!running && set.restSec == null) return
+    val swell by animateFloatAsState(if (running) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "rest")
+    val line = if (set.done) Green else MaterialTheme.colorScheme.primary
+    Box(
+        Modifier.fillMaxWidth().background(if (set.done && !running) Green.copy(alpha = .13f) else Color.Transparent)
+            .clickable { if (running) onRunning() else choosing = true }.padding(horizontal = 14.dp, vertical = (2 + 3 * swell).dp).height((20 + 16 * swell).dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (running) {
+            val share = (left.toFloat() / rest!!.totalMs).coerceIn(0f, 1f)
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                 Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(share).background(MaterialTheme.colorScheme.primary))
-                Text((if (rest.pausedLeft != null) "En pausa · " else "") + formatClock((left + 999) / 1000), color = if (share > .55f) Color.White else MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
+                Text((if (rest.pausedLeft != null) t("En pausa · ", "Paused · ") else "") + formatClock((left + 999) / 1000), color = if (share > .55f) Color.White else MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
             }
-            return
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            HorizontalDivider(Modifier.weight(1f), 3.dp, line.copy(alpha = .22f))
+            Text(restText(set.restSec), Modifier.padding(horizontal = 10.dp), color = line, fontSize = 13.sp)
+            HorizontalDivider(Modifier.weight(1f), 3.dp, line.copy(alpha = .22f))
         }
     }
-    if (set.restSec == null) return
-    Row(Modifier.fillMaxWidth().clickable { choosing = true }.padding(horizontal = 14.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        val color = if (set.done) Green.copy(alpha = .5f) else MaterialTheme.colorScheme.primaryContainer
-        HorizontalDivider(Modifier.weight(1f), 3.dp, color)
-        Text(restText(set.restSec), Modifier.padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-        HorizontalDivider(Modifier.weight(1f), 3.dp, color)
-    }
-    if (choosing) Choose("Descanso tras la serie", REST_CHOICES, set.restSec, ::restText, { choosing = false }, onPick = onPick)
+    if (choosing) Choose(t("Descanso tras la serie", "Rest after the set"), REST_CHOICES, set.restSec, ::restText, { choosing = false }, onPick = onPick)
 }
 
 @Composable
@@ -439,25 +462,25 @@ private fun RestDialog(exercise: Exercise, onDismiss: () -> Unit, onSave: (Int, 
     var warmup by remember { mutableIntStateOf(exercise.warmupRestSec) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tiempos de descanso") },
+        title = { Text(t("Tiempos de descanso", "Rest times")) },
         text = {
             Column {
-                Stepper("Series de trabajo", working) { working = it }
-                Stepper("Calentamiento", warmup) { warmup = it }
-                Muted("Se aplican a todas las series y quedan guardados para este ejercicio.")
+                Stepper(t("Series de trabajo", "Working sets"), working) { working = it }
+                Stepper(t("Calentamiento", "Warm-up"), warmup) { warmup = it }
+                Muted(t("Se aplican a todas las series y quedan guardados para este ejercicio.", "They apply to every set and are remembered for this exercise."))
             }
         },
-        confirmButton = { TextButton({ onDismiss(); onSave(working, warmup) }) { Text("Aplicar") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton({ onDismiss(); onSave(working, warmup) }) { Text(t("Aplicar", "Apply")) } },
+        dismissButton = { TextButton(onDismiss) { Text(t("Cancelar", "Cancel")) } },
     )
 }
 
 @Composable
 fun Stepper(label: String, seconds: Int, onChange: (Int) -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(label, Modifier.weight(1f))
-    IconButton({ onChange((seconds - 15).coerceAtLeast(0)) }) { Icon(Icons.Default.Remove, "Menos") }
+    IconButton({ onChange((seconds - 15).coerceAtLeast(0)) }) { Icon(Icons.Default.Remove, t("Menos", "Less")) }
     Text(if (seconds == 0) "No" else formatClock(seconds.toLong()), Modifier.width(44.dp), textAlign = TextAlign.Center)
-    IconButton({ onChange((seconds + 15).coerceAtMost(900)) }) { Icon(Icons.Default.Add, "Más") }
+    IconButton({ onChange((seconds + 15).coerceAtMost(900)) }) { Icon(Icons.Default.Add, t("Más", "More")) }
 }
 
 @Composable
@@ -468,19 +491,19 @@ fun ExercisePrefs(exercise: Exercise, onDismiss: () -> Unit, onSave: (Exercise) 
     var bar by remember { mutableStateOf(formatNumber(exercise.barKg)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Preferencias") },
+        title = { Text(t("Preferencias", "Preferences")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Stepper("Descanso", working) { working = it }
-                Stepper("Descanso tras calentar", warmup) { warmup = it }
-                if (exercise.category.fields == Fields.WEIGHT_REPS) SwitchRow("Peso por mancuerna", "El volumen cuenta el doble de lo que apuntas", doubled) { doubled = it }
-                if (exercise.category == Category.BARBELL) OutlinedTextField(bar, { bar = it }, label = { Text("Peso de la barra (kg)") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                Stepper(t("Descanso", "Rest"), working) { working = it }
+                Stepper(t("Descanso tras calentar", "Rest after warm-ups"), warmup) { warmup = it }
+                if (exercise.category.fields == Fields.WEIGHT_REPS) SwitchRow(t("Peso por mancuerna", "Weight per dumbbell"), t("El volumen cuenta el doble de lo que apuntas", "Volume counts twice what you type"), doubled) { doubled = it }
+                if (exercise.category == Category.BARBELL) OutlinedTextField(bar, { bar = it }, label = { Text(t("Peso de la barra (kg)", "Bar weight (kg)")) }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
             }
         },
         confirmButton = {
-            TextButton({ onDismiss(); onSave(exercise.copy(restSec = working, warmupRestSec = warmup, doubled = doubled, barKg = parseNumber(bar)?.takeIf { it >= 0 } ?: exercise.barKg)) }) { Text("Guardar") }
+            TextButton({ onDismiss(); onSave(exercise.copy(restSec = working, warmupRestSec = warmup, doubled = doubled, barKg = parseNumber(bar)?.takeIf { it >= 0 } ?: exercise.barKg)) }) { Text(t("Guardar", "Save")) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onDismiss) { Text(t("Cancelar", "Cancel")) } },
     )
 }
 
@@ -490,10 +513,10 @@ private fun SupersetDialog(workout: Workout, entry: ExerciseEntry, onDismiss: ()
     var chosen by remember { mutableStateOf(emptySet<Long>()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Superserie") },
+        title = { Text(t("Superserie", "Superset")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Elige con qué ejercicios se alterna.")
+                Text(t("Elige con qué ejercicios se alterna.", "Choose the exercises it alternates with."))
                 workout.exercises.filter { it.uid != entry.uid }.forEach { other ->
                     Row(Modifier.fillMaxWidth().clickable { chosen = if (other.uid in chosen) chosen - other.uid else chosen + other.uid }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(other.uid in chosen, null)
@@ -503,7 +526,7 @@ private fun SupersetDialog(workout: Workout, entry: ExerciseEntry, onDismiss: ()
                 }
             }
         },
-        confirmButton = { TextButton({ onDismiss(); onSave(chosen) }, enabled = chosen.isNotEmpty()) { Text("Crear") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton({ onDismiss(); onSave(chosen) }, enabled = chosen.isNotEmpty()) { Text(t("Crear", "Create")) } },
+        dismissButton = { TextButton(onDismiss) { Text(t("Cancelar", "Cancel")) } },
     )
 }

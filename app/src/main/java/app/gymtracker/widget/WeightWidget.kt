@@ -1,5 +1,6 @@
 package app.gymtracker.widget
 
+import app.gymtracker.domain.t
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -73,8 +74,8 @@ class WeightWidget : AppWidgetProvider() {
             val saved = last != null && dayOf(last.at) == LocalDate.now()
             val views = RemoteViews(app.packageName, R.layout.weight_widget).apply {
                 setTextViewText(R.id.value, "${formatNumber(value)} kg")
-                setTextViewText(R.id.title, if (saved) "Hoy ✓ ${formatNumber(last!!.value)} kg" else "Peso de hoy")
-                setTextViewText(R.id.save, if (saved) "Cambiar" else "Guardar")
+                setTextViewText(R.id.title, if (saved) t("Hoy ✓ ${formatNumber(last!!.value)} kg", "Today ✓ ${formatNumber(last!!.value)} kg") else t("Peso de hoy", "Today's weight"))
+                setTextViewText(R.id.save, if (saved) t("Cambiar", "Change") else t("Guardar", "Save"))
                 setOnClickPendingIntent(R.id.less, step(app, -0.1, 1))
                 setOnClickPendingIntent(R.id.more, step(app, 0.1, 2))
                 setOnClickPendingIntent(R.id.save, send(app, Intent(app, WeightWidget::class.java).setAction(SAVE), 3))

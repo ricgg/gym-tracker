@@ -104,11 +104,11 @@ fun differs(template: Workout, session: Workout): Boolean {
 }
 
 fun defaultName(hour: Int): String = when (hour) {
-    in 5..11 -> "Entrenamiento de mañana"
-    in 12..14 -> "Entrenamiento de mediodía"
-    in 15..19 -> "Entrenamiento de tarde"
-    in 20..23 -> "Entrenamiento de noche"
-    else -> "Entrenamiento de madrugada"
+    in 5..11 -> t("Entrenamiento de mañana", "Morning workout")
+    in 12..14 -> t("Entrenamiento de mediodía", "Midday workout")
+    in 15..19 -> t("Entrenamiento de tarde", "Afternoon workout")
+    in 20..23 -> t("Entrenamiento de noche", "Evening workout")
+    else -> t("Entrenamiento de madrugada", "Night workout")
 }
 
 /** What comes after ticking a set of `entryUid`: the rest of its superset in turn, then its own sets, then the others. */

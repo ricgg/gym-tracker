@@ -7,6 +7,7 @@ import app.gymtracker.widget.WeightWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -24,7 +25,7 @@ class GymApp : Application() {
         rest = RestTimer(this)
         scope.launch {
             // Also redraws the widget when a weight is saved, changed or restored in the app.
-            launch { store.readings.collect { WeightWidget.draw(this@GymApp) } }
+            launch { combine(store.readings, store.prefs) { _, prefs -> prefs.language }.collect { WeightWidget.draw(this@GymApp); rest.refresh() } }
             store.ready.filter { it }.first()
             store.active.collect { rest.setSession(it?.let { w -> w.name to w.startedAt }) }
         }

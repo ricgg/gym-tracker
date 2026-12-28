@@ -24,9 +24,7 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-val SPANISH: Locale = Locale.forLanguageTag("es-ES")
 /** Marks the muscle in small body icons. */
 const val HIGHLIGHT = 0xFF35A7FF
 val Green = Color(0xFF2ECC71)
@@ -77,9 +75,9 @@ fun now(everyMs: Long = 1000): Long {
     return time
 }
 
-private fun format(pattern: String) = DateTimeFormatter.ofPattern(pattern, SPANISH)
-fun millisText(millis: Long, pattern: String = "EEEE, d 'de' MMMM 'de' yyyy H:mm"): String =
-    format(pattern).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())).replaceFirstChar { it.uppercase(SPANISH) }
+private fun format(pattern: String) = DateTimeFormatter.ofPattern(pattern, Lang.locale)
+fun millisText(millis: Long, pattern: String = t("EEEE, d 'de' MMMM 'de' yyyy H:mm", "EEEE, d MMMM yyyy H:mm")): String =
+    format(pattern).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())).replaceFirstChar { it.uppercase(Lang.locale) }
 
 fun durationText(millis: Long): String {
     val minutes = millis / 60_000
@@ -95,7 +93,7 @@ fun Page(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowSc
     topBar = {
         TopAppBar(
             title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") } },
+            navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Volver", "Back")) } },
             actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         )
@@ -134,7 +132,7 @@ fun Confirm(title: String, text: String?, action: String, danger: Boolean = fals
     confirmButton = {
         TextButton({ onDismiss(); onConfirm() }) { Text(action, color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
     },
-    dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+    dismissButton = { TextButton(onDismiss) { Text(t("Cancelar", "Cancel")) } },
 )
 
 @Composable
@@ -153,8 +151,8 @@ fun TextPrompt(title: String, initial: String, label: String = "", number: Boole
                 ),
             )
         },
-        confirmButton = { TextButton({ onDismiss(); onSave(text.trim()) }, enabled = valid) { Text("Guardar") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton({ onDismiss(); onSave(text.trim()) }, enabled = valid) { Text(t("Guardar", "Save")) } },
+        dismissButton = { TextButton(onDismiss) { Text(t("Cancelar", "Cancel")) } },
     )
 }
 
@@ -174,7 +172,7 @@ fun <T> Choose(title: String, options: List<T>, selected: T?, label: (T) -> Stri
             }
         }
     },
-    confirmButton = { TextButton(onDismiss) { Text("Cerrar") } },
+    confirmButton = { TextButton(onDismiss) { Text(t("Cerrar", "Close")) } },
 )
 
 @Composable
@@ -206,11 +204,11 @@ fun MiniChart(title: String, points: List<Point>, unit: String, modifier: Modifi
                 Muted("${formatNumber(last.value)} $unit" + if (points.size > 1) "  ·  ${if (change >= 0) "+" else ""}${formatNumber(change)}" else "")
             }
         }
-        IconButton(onExpand) { Icon(Icons.Default.OpenInFull, "Ampliar gráfico", tint = MaterialTheme.colorScheme.primary) }
+        IconButton(onExpand) { Icon(Icons.Default.OpenInFull, t("Ampliar gráfico", "Expand chart"), tint = MaterialTheme.colorScheme.primary) }
     }
     Spacer(Modifier.height(8.dp))
     if (points.size < 2) Box(Modifier.fillMaxWidth().height(height.dp), contentAlignment = Alignment.Center) {
-        Muted(if (points.isEmpty()) "Aún no hay datos" else "Hace falta otro dato, de otro día, para dibujar la línea")
+        Muted(if (points.isEmpty()) t("Aún no hay datos", "No data yet") else t("Hace falta otro dato, de otro día, para dibujar la línea", "One more reading, from another day, is needed to draw the line"))
     } else {
         val color = MaterialTheme.colorScheme.primary
         val grid = MaterialTheme.colorScheme.outlineVariant

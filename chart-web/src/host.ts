@@ -11,6 +11,7 @@ export interface ChartInput {
   points: Reading[];
   drawings: ChartDrawing[];
   theme: "light" | "dark";
+  lang: "es" | "en";
   /** The moving averages it opens with until the user picks others, in days. */
   averages: number[];
 }
@@ -34,6 +35,7 @@ const DEMO: ChartInput = {
   title: "Peso",
   unit: "kg",
   theme: "dark",
+  lang: "es",
   averages: [7],
   drawings: [],
   points: Array.from({ length: 60 }, (_, i) => ({

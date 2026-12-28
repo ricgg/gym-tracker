@@ -150,3 +150,22 @@ fun seedTemplates(folderId: Long): List<Workout> = EXAMPLES.map { example ->
         ExerciseEntry(newUid(), found.id, sets = List(sets) { SetEntry(newUid(), seconds = found.targetSec, restSec = found.restSec) })
     })
 }
+
+private val english: Map<Long, Pair<String, String>> =
+    CATALOGUE_ENGLISH.trim().lines().mapIndexed { i, line -> (i + 1L) to line.split("|").let { it[0] to it[1] } }.toMap()
+private val byId = seedExercises.associateBy { it.id }
+private val spanishExamples = EXAMPLES_ENGLISH.entries.associate { it.value to it.key }
+
+/** A catalogue exercise in the language on screen, whichever it was saved in; a text its user wrote stays as it is. */
+fun localized(exercise: Exercise): Exercise {
+    val (nameEn, howEn) = english[exercise.id] ?: return exercise
+    val es = byId[exercise.id] ?: return exercise
+    if (exercise.custom) return exercise
+    return exercise.copy(
+        name = if (exercise.name == es.name || exercise.name == nameEn) t(es.name, nameEn) else exercise.name,
+        instructions = if (exercise.instructions == es.instructions || exercise.instructions == howEn) t(es.instructions, howEn) else exercise.instructions,
+    )
+}
+
+/** The same for the names of the example templates and their folder. */
+fun localizedExample(name: String): String = (spanishExamples[name] ?: name).let { es -> EXAMPLES_ENGLISH[es]?.let { t(es, it) } ?: name }

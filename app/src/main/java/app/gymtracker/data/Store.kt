@@ -67,6 +67,8 @@ abstract class GymDatabase : RoomDatabase() {
 
 @Serializable
 data class Prefs(
+    /** "es", "en" or null for the phone's. */
+    val language: String? = null,
     /** null follows the phone. */
     val dark: Boolean? = null,
     val autoRest: Boolean = true,
@@ -102,11 +104,18 @@ class Store(context: Context, private val scope: CoroutineScope) {
 
     val prefs = MutableStateFlow(prefsFile.getString("prefs", null)?.let { runCatching { json.decodeFromString<Prefs>(it) }.getOrNull() } ?: Prefs())
 
+    init {
+        Lang.use(prefs.value.language)
+    }
+
+    /** Catalogue texts follow it. */
+    private val language = MutableStateFlow(Lang.english)
+
     val exercises: StateFlow<Map<Long, Exercise>> = dao.exercises()
-        .map { rows -> rows.associate { it.id to json.decodeFromString<Exercise>(it.body).copy(id = it.id) } }.keep(emptyMap())
+        .combine(language) { rows, _ -> rows.associate { it.id to localized(json.decodeFromString<Exercise>(it.body).copy(id = it.id)) } }.keep(emptyMap())
     val history: StateFlow<List<Workout>> = dao.workouts(Kind.DONE.name).map { it.map(::workout) }.keep(emptyList())
-    val templates: StateFlow<List<Workout>> = dao.workouts(Kind.TEMPLATE.name).map { it.map(::workout) }.keep(emptyList())
-    val folders: StateFlow<List<Folder>> = dao.folders().map { rows -> rows.map { Folder(it.id, it.name) } }.keep(emptyList())
+    val templates: StateFlow<List<Workout>> = dao.workouts(Kind.TEMPLATE.name).combine(language) { rows, _ -> rows.map { workout(it).let { w -> w.copy(name = localizedExample(w.name)) } } }.keep(emptyList())
+    val folders: StateFlow<List<Folder>> = dao.folders().combine(language) { rows, _ -> rows.map { Folder(it.id, localizedExample(it.name)) } }.keep(emptyList())
     val readings: StateFlow<List<Reading>> = dao.readings()
         .map { it.map(::reading) }.keep(emptyList())
 
@@ -148,7 +157,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
             val stale = old != null && !old.custom && old.id !in used && (old.category != seed.category || old.name in setOf("Correr al aire libre", "Escaladora"))
             if (old == null || stale) dao.put(row(seed.copy(stickyNote = old?.stickyNote.orEmpty(), archived = old?.archived ?: false)))
         }
-        val folder = dao.folders().first().firstOrNull { it.name == "Ejemplos" } ?: return@withTransaction
+        val folder = dao.folders().first().firstOrNull { it.name in setOf("Ejemplos", "Examples") } ?: return@withTransaction
         val existing = dao.workouts(Kind.TEMPLATE.name).first().map(::workout).filter { it.folderId == folder.id }
         for (example in seedTemplates(folder.id)) {
             val old = existing.firstOrNull { it.name == example.name }
@@ -168,7 +177,10 @@ class Store(context: Context, private val scope: CoroutineScope) {
     }
 
     fun setPrefs(change: (Prefs) -> Prefs) {
-        prefs.value = change(prefs.value)
+        val next = change(prefs.value)
+        Lang.use(next.language)
+        language.value = Lang.english
+        prefs.value = next
         prefsFile.edit().putString("prefs", json.encodeToString(Prefs.serializer(), prefs.value)).apply()
     }
 

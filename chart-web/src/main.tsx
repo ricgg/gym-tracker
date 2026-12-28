@@ -11,6 +11,7 @@ import { pointCount, type ChartDrawing, type DrawingTool } from "@/lib/chart-dra
 import { AVERAGE_COLORS, parseAverages, toggleAverage } from "@/lib/averages";
 import { chartMinMove } from "@/lib/chart-min-move";
 import { chartWindow } from "@/lib/chart-window";
+import { locale, setLang, t } from "@/lib/lang";
 import { dailyBars, movingAverage } from "@/lib/daily-bars";
 import { AveragesSheet } from "./averages-menu";
 import { DrawingsMenu, type Sheet } from "./drawings-menu";
@@ -29,13 +30,13 @@ const RANGES: [string, number | null][] = [
 const MAGNET_KEY = "chartDrawings.magnet";
 const DUPLICATE_OFFSET_BARS = 5;
 
-const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
-const percentage = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2, signDisplay: "always" });
-const shortDate = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", year: "2-digit", timeZone: "UTC" });
-const longDate = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const formatTime = (time: number) => shortDate.format(new Date(time * 1000));
-const formatDay = (time: number) => longDate.format(new Date(time * 1000));
-const formatValue = (value: number) => number.format(value);
+const number = () => new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 });
+const percentage = () => new Intl.NumberFormat(locale(), { maximumFractionDigits: 2, signDisplay: "always" });
+const shortDate = () => new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "2-digit", timeZone: "UTC" });
+const longDate = () => new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const formatTime = (time: number) => shortDate().format(new Date(time * 1000));
+const formatDay = (time: number) => longDate().format(new Date(time * 1000));
+const formatValue = (value: number) => number().format(value);
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 function App({ input }: { input: ChartInput }) {
@@ -76,8 +77,8 @@ function App({ input }: { input: ChartInput }) {
     measureLabel: ({ change, percent, days }, format) => {
       const sign = change > 0 ? "+" : change < 0 ? "-" : "";
       const parts = [`${sign}${format(Math.abs(change))} ${input.unit}`.trim()];
-      if (percent !== null) parts.push(`(${percentage.format(percent)} %)`);
-      return `${parts.join(" ")} · ${days} ${days === 1 ? "día" : "días"}`;
+      if (percent !== null) parts.push(`(${percentage().format(percent)} %)`);
+      return `${parts.join(" ")} · ${days} ${days === 1 ? t("día", "day") : t("días", "days")}`;
     },
     onCommit: commit,
     onSelect: setSelectedId,
@@ -116,15 +117,15 @@ function App({ input }: { input: ChartInput }) {
   const hint =
     tool &&
     (pointCount(tool) === 1
-      ? "Arrastra para apuntar, toca para colocarla"
+      ? t("Arrastra para apuntar, toca para colocarla", "Drag to aim, tap to place it")
       : placedPoints
-        ? "Arrastra para apuntar, toca para colocar el final"
-        : "Arrastra para apuntar, toca para colocar el inicio");
+        ? t("Arrastra para apuntar, toca para colocar el final", "Drag to aim, tap to place the end")
+        : t("Arrastra para apuntar, toca para colocar el inicio", "Drag to aim, tap to place the start"));
 
   return (
     <div className="view">
       <header>
-        <button className="icon plain" aria-label="Volver" onClick={closeChart}>
+        <button className="icon plain" aria-label={t("Volver", "Back")} onClick={closeChart}>
           <ArrowLeft size={24} />
         </button>
         <div className="heading">
@@ -138,10 +139,10 @@ function App({ input }: { input: ChartInput }) {
         </div>
         {(history.past.length > 0 || history.future.length > 0) && (
           <>
-            <button className="icon" aria-label="Deshacer" disabled={!history.past.length} onClick={() => apply({ type: "undo" })}>
+            <button className="icon" aria-label={t("Deshacer", "Undo")} disabled={!history.past.length} onClick={() => apply({ type: "undo" })}>
               <Undo2 size={20} />
             </button>
-            <button className="icon" aria-label="Rehacer" disabled={!history.future.length} onClick={() => apply({ type: "redo" })}>
+            <button className="icon" aria-label={t("Rehacer", "Redo")} disabled={!history.future.length} onClick={() => apply({ type: "redo" })}>
               <Redo2 size={20} />
             </button>
           </>
@@ -149,7 +150,7 @@ function App({ input }: { input: ChartInput }) {
       </header>
       <main>
         {bars.length === 0 ? (
-          <div className="empty">Aún no hay datos para este gráfico.</div>
+          <div className="empty">{t("Aún no hay datos para este gráfico.", "There is no data for this chart yet.")}</div>
         ) : (
           <PriceHistoryChart
             bars={bars}
@@ -195,13 +196,13 @@ function App({ input }: { input: ChartInput }) {
                 setSnap((n) => n + 1);
               }}
             >
-              {name}
+              {name === "Todo" ? t("Todo", "All") : name === "1A" ? t("1A", "1Y") : name}
             </button>
           ))}
           {bars.length > 0 && (
             <button aria-pressed={days.length > 0} onClick={() => setPickingAverages(true)}>
               {days.length === 0
-                ? "Medias"
+                ? t("Medias", "Averages")
                 : days.map((n, i) => (
                     <b key={n} style={{ color: `var(${AVERAGE_COLORS[i]})`, fontWeight: 500 }}>
                       {i > 0 && " · "}
@@ -249,5 +250,6 @@ function App({ input }: { input: ChartInput }) {
 }
 
 const input = loadInput();
+setLang(input.lang);
 document.documentElement.dataset.theme = input.theme;
 createRoot(document.getElementById("root")!).render(<App input={input} />);

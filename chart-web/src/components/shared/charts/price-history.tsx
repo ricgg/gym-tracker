@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef } from "react";
 
 import { cssColor } from "@/lib/css-color";
+import { locale } from "@/lib/lang";
 import type { DailyBar, Reading } from "@/lib/daily-bars";
 
 export type ChartBar = { time: number; value?: number };
@@ -65,7 +66,7 @@ export function PriceHistoryChart({ bars, averages, minMove, format, visibleRang
     const priceFormatter = (value: number) => callbacks.current.format(value);
 
     const chart = createChart(element, {
-      localization: { priceFormatter, locale: "es-ES" },
+      localization: { priceFormatter, locale: locale() },
       // The notice and link to TradingView that the licence asks for are in the app's settings.
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
@@ -82,7 +83,7 @@ export function PriceHistoryChart({ bars, averages, minMove, format, visibleRang
         tickMarkFormatter: (time: Time, type: TickMarkType) => {
           const date = new Date((time as number) * 1000);
           if (type === TickMarkType.Year) return String(date.getUTCFullYear());
-          if (type === TickMarkType.Month) return date.toLocaleString("es", { month: "short", timeZone: "UTC" });
+          if (type === TickMarkType.Month) return date.toLocaleString(locale(), { month: "short", timeZone: "UTC" });
           return String(date.getUTCDate());
         },
       },

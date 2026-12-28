@@ -18,7 +18,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.gymtracker.domain.*
 
-enum class Field(val title: String, val step: Double) { WEIGHT("KG", 2.5), REPS("REPS", 1.0), KM("KM", 0.1), TIME("TIEMPO", 5.0), SPEED("KM/H", 0.5) }
+enum class Field(private val es: String, private val en: String, val step: Double) { WEIGHT("KG", "KG", 2.5), REPS("REPS", "REPS", 1.0), KM("KM", "KM", 0.1), TIME("TIEMPO", "TIME", 5.0), SPEED("KM/H", "KM/H", 0.5);
+
+    val title: String get() = t(es, en)
+}
 
 fun fieldsOf(category: Category): List<Field> = when (category.fields) {
     Fields.WEIGHT_REPS -> listOf(Field.WEIGHT, Field.REPS)
@@ -69,8 +72,11 @@ fun Field.press(typed: String, key: Char): String = when {
 fun Field.typedFrom(value: Double?): String = when {
     value == null -> ""
     this == Field.TIME -> (value.toInt() / 60 * 100 + value.toInt() % 60).toString()
-    else -> formatNumber(value)
+    else -> formatNumber(value).replace('.', ',')
 }
+
+/** The keys always hold a comma; English shows a point. */
+fun decimal(typed: String): String = if (Lang.english) typed.replace(',', '.') else typed
 
 private val PadColor = Color(0xFF1B2530)
 private val KeyColor = Color(0xFF2C3742)
@@ -95,11 +101,11 @@ fun Keypad(
 ) = PadSurface {
     var pickingRpe by remember(field) { mutableStateOf(false) }
     if (pickingRpe) {
-        Text("RPE: lo dura que fue la serie. 10 es que no salía ni una repetición más; 8, que quedaban dos.", Modifier.padding(8.dp), color = Color(0xFFB8C4D0), fontSize = 14.sp)
+        Text(t("RPE: lo dura que fue la serie. 10 es que no salía ni una repetición más; 8, que quedaban dos.", "RPE: how hard the set was. 10 means not one more rep; 8, two left."), Modifier.padding(8.dp), color = Color(0xFFB8C4D0), fontSize = 14.sp)
         RPE.chunked(5).forEach { row ->
             Row { row.forEach { value -> Key({ pickingRpe = false; onRpe(if (rpe == value) null else value) }, color = if (rpe == value) MaterialTheme.colorScheme.primary else KeyColor) { White(formatNumber(value), 17) } } }
         }
-        Row { Key({ pickingRpe = false }, color = KeyColor) { White("Volver al teclado", 15) } }
+        Row { Key({ pickingRpe = false }, color = KeyColor) { White(t("Volver al teclado", "Back to the keypad"), 15) } }
         return@PadSurface
     }
     val rows = listOf("123", "456", "789", ",0<")
@@ -107,23 +113,23 @@ fun Keypad(
         Row {
             keys.forEach { key ->
                 when (key) {
-                    '<' -> Key(onErase) { Icon(Icons.AutoMirrored.Outlined.Backspace, "Borrar", tint = Color.White) }
-                    ',' -> Key({ onKey(',') }) { if (field == Field.WEIGHT || field == Field.KM || field == Field.SPEED) White(",") }
+                    '<' -> Key(onErase) { Icon(Icons.AutoMirrored.Outlined.Backspace, t("Borrar", "Clear"), tint = Color.White) }
+                    ',' -> Key({ onKey(',') }) { if (field == Field.WEIGHT || field == Field.KM || field == Field.SPEED) White(decimal(",")) }
                     else -> Key({ onKey(key) }) { White(key.toString()) }
                 }
             }
             when (i) {
-                0 -> Key(onHide, color = KeyColor) { Icon(Icons.Default.KeyboardHide, "Ocultar teclado", tint = Color.White) }
+                0 -> Key(onHide, color = KeyColor) { Icon(Icons.Default.KeyboardHide, t("Ocultar teclado", "Hide keypad"), tint = Color.White) }
                 1 -> {
                     Key({ onStep(-field.step) }, .5f, KeyColor) { White("−") }
                     Key({ onStep(field.step) }, .5f, KeyColor) { White("+") }
                 }
                 2 -> when {
-                    field == Field.WEIGHT && showPlates -> Key(onPlates, color = KeyColor) { White("DISCOS", 13) }
+                    field == Field.WEIGHT && showPlates -> Key(onPlates, color = KeyColor) { White(t("DISCOS", "PLATES"), 13) }
                     field == Field.WEIGHT || field == Field.KM || field == Field.SPEED -> Key({}) {}
                     else -> Key({ pickingRpe = true }, color = KeyColor) { White(if (rpe == null) "RPE" else "RPE ${formatNumber(rpe)}", 13) }
                 }
-                else -> Key(onNext, color = MaterialTheme.colorScheme.primary) { White("SIGUIENTE", 12) }
+                else -> Key(onNext, color = MaterialTheme.colorScheme.primary) { White(t("SIGUIENTE", "NEXT"), 12) }
             }
         }
     }
@@ -135,12 +141,12 @@ fun RestPad(paused: Boolean, onPause: () -> Unit, onAdd: (Int) -> Unit, onReset:
         Key({ onAdd(-10) }, color = KeyColor) { White("−10 s", 16) }
         Key({ onAdd(10) }, color = KeyColor) { White("+10 s", 16) }
         Key({ onAdd(30) }, color = KeyColor) { White("+30 s", 16) }
-        Key(onHide, color = KeyColor) { Icon(Icons.Default.KeyboardHide, "Ocultar", tint = Color.White) }
+        Key(onHide, color = KeyColor) { Icon(Icons.Default.KeyboardHide, t("Ocultar", "Hide"), tint = Color.White) }
     }
     Row {
-        Key(onPause, color = KeyColor) { White(if (paused) "Seguir" else "Pausa", 16) }
-        Key(onReset, color = KeyColor) { White("Reiniciar", 16) }
-        Key(onSkip, color = MaterialTheme.colorScheme.primary) { White("Omitir", 16) }
+        Key(onPause, color = KeyColor) { White(if (paused) t("Seguir", "Resume") else t("Pausa", "Pause"), 16) }
+        Key(onReset, color = KeyColor) { White(t("Reiniciar", "Restart"), 16) }
+        Key(onSkip, color = MaterialTheme.colorScheme.primary) { White(t("Omitir", "Skip"), 16) }
     }
 }
 
@@ -152,19 +158,19 @@ fun PlatesDialog(weight: Double, bar: Double, available: List<Double>, onDismiss
         title = { Text("${formatNumber(weight)} kg") },
         text = {
             Column {
-                Text("Barra de ${formatNumber(bar)} kg. En cada lado:")
+                Text(t("Barra de ${formatNumber(bar)} kg. En cada lado:", "${formatNumber(bar)} kg bar. On each side:"))
                 Spacer(Modifier.height(12.dp))
-                if (plates.perSide.isEmpty()) Muted("Sin discos")
+                if (plates.perSide.isEmpty()) Muted(t("Sin discos", "No plates"))
                 plates.perSide.groupingBy { it }.eachCount().forEach { (plate, count) -> Text("$count × ${formatNumber(plate)} kg", fontSize = 18.sp, fontWeight = FontWeight.Medium) }
                 if (plates.missing > 0) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Con tus discos faltan ${formatNumber(plates.missing)} kg.", color = MaterialTheme.colorScheme.error)
+                    Text(t("Con tus discos faltan ${formatNumber(plates.missing)} kg.", "Your plates are ${formatNumber(plates.missing)} kg short."), color = MaterialTheme.colorScheme.error)
                 } else if (plates.missing < 0) {
                     Spacer(Modifier.height(12.dp))
-                    Text("La barra ya pesa más.", color = MaterialTheme.colorScheme.error)
+                    Text(t("La barra ya pesa más.", "The bar alone is heavier."), color = MaterialTheme.colorScheme.error)
                 }
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text("Cerrar") } },
+        confirmButton = { TextButton(onDismiss) { Text(t("Cerrar", "Close")) } },
     )
 }

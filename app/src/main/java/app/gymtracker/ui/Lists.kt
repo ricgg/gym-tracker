@@ -39,25 +39,25 @@ fun TrainTab() {
         val go = { app.begin(nav, template, template?.id) }
         if (active == null) go() else pending = go
     }
-    Page("Entrenamiento") { padding ->
+    Page(t("Entrenamiento", "Workout")) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Heading("Inicio rápido")
+                Heading(t("Inicio rápido", "Quick start"))
                 Spacer(Modifier.height(10.dp))
-                Button({ start(null) }, Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.small) { Text("COMENZAR UN ENTRENAMIENTO VACÍO", letterSpacing = 1.sp) }
+                Button({ start(null) }, Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.small) { Text(t("COMENZAR UN ENTRENAMIENTO VACÍO", "START AN EMPTY WORKOUT"), letterSpacing = 1.sp) }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Heading("Plantillas", Modifier.weight(1f))
-                    IconButton({ nav.go(Screen.Edit(Workout(kind = Kind.TEMPLATE, name = "Nueva plantilla"))) }) { Icon(Icons.Default.Add, "Nueva plantilla") }
-                    IconButton({ naming = Folder(name = "") }) { Icon(Icons.Default.CreateNewFolder, "Nueva carpeta") }
+                    Heading(t("Plantillas", "Templates"), Modifier.weight(1f))
+                    IconButton({ nav.go(Screen.Edit(Workout(kind = Kind.TEMPLATE, name = t("Nueva plantilla", "New template")))) }) { Icon(Icons.Default.Add, t("Nueva plantilla", "New template")) }
+                    IconButton({ naming = Folder(name = "") }) { Icon(Icons.Default.CreateNewFolder, t("Nueva carpeta", "New folder")) }
                 }
             }
             val loose = templates.filter { t -> folders.none { it.id == t.folderId } }
-            item { FolderTitle("Mis plantillas", loose.size) }
+            item { FolderTitle(t("Mis plantillas", "My templates"), loose.size) }
             if (loose.isEmpty()) item {
-                Panel(onClick = { nav.go(Screen.Edit(Workout(kind = Kind.TEMPLATE, name = "Nueva plantilla"))) }) {
-                    Text("Crear una plantilla", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    Muted("O termina un entrenamiento y guárdalo como plantilla")
+                Panel(onClick = { nav.go(Screen.Edit(Workout(kind = Kind.TEMPLATE, name = t("Nueva plantilla", "New template")))) }) {
+                    Text(t("Crear una plantilla", "Create a template"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    Muted(t("O termina un entrenamiento y guárdalo como plantilla", "Or finish a workout and save it as a template"))
                 }
             }
             items(loose, key = { it.id }) { TemplateCard(it, folders, start) }
@@ -68,9 +68,9 @@ fun TrainTab() {
             }
         }
     }
-    naming?.let { folder -> TextPrompt(if (folder.id == 0L) "Nueva carpeta" else "Cambiar nombre", folder.name, onDismiss = { naming = null }) { app.store.run { save(folder.copy(name = it)) } } }
-    deleting?.let { folder -> Confirm("¿Eliminar «${folder.name}»?", "Sus plantillas no se borran: pasan a Mis plantillas.", "Eliminar", danger = true, { deleting = null }) { app.store.run { deleteFolder(folder.id) } } }
-    pending?.let { go -> Confirm("Ya hay un entrenamiento en curso", "Si empiezas otro, se pierde el que tienes abierto.", "Empezar otro", danger = true, { pending = null }) { app.rest.stop(); go() } }
+    naming?.let { folder -> TextPrompt(if (folder.id == 0L) t("Nueva carpeta", "New folder") else t("Cambiar nombre", "Rename"), folder.name, onDismiss = { naming = null }) { app.store.run { save(folder.copy(name = it)) } } }
+    deleting?.let { folder -> Confirm(t("¿Eliminar «${folder.name}»?", "Delete “${folder.name}”?"), t("Sus plantillas no se borran: pasan a Mis plantillas.", "Its templates aren't deleted: they move to My templates."), t("Eliminar", "Delete"), danger = true, { deleting = null }) { app.store.run { deleteFolder(folder.id) } } }
+    pending?.let { go -> Confirm(t("Ya hay un entrenamiento en curso", "A workout is already in progress"), t("Si empiezas otro, se pierde el que tienes abierto.", "If you start another, the open one is lost."), t("Empezar otro", "Start another"), danger = true, { pending = null }) { app.rest.stop(); go() } }
 }
 
 @Composable
@@ -78,10 +78,10 @@ private fun FolderTitle(name: String, count: Int, onRename: (() -> Unit)? = null
     var menu by remember { mutableStateOf(false) }
     Text("$name ($count)", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
     if (onRename != null) Box {
-        IconButton({ menu = true }) { Icon(Icons.Default.MoreHoriz, "Opciones de $name") }
+        IconButton({ menu = true }) { Icon(Icons.Default.MoreHoriz, t("Opciones de $name", "Options for $name")) }
         DropdownMenu(menu, { menu = false }) {
-            MenuItem("Cambiar nombre", Icons.Default.Edit) { menu = false; onRename() }
-            MenuItem("Eliminar carpeta", Icons.Default.Delete, danger = true) { menu = false; onDelete() }
+            MenuItem(t("Cambiar nombre", "Rename"), Icons.Default.Edit) { menu = false; onRename() }
+            MenuItem(t("Eliminar carpeta", "Delete folder"), Icons.Default.Delete, danger = true) { menu = false; onDelete() }
         }
     }
 }
@@ -102,19 +102,19 @@ private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Wor
             if (template.icon != null) BadgeIcon(template.icon, template.color, modifier = Modifier.padding(end = 12.dp))
             Text(template.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             Box {
-                IconButton({ menu = true }, Modifier.size(32.dp)) { Icon(Icons.Default.MoreHoriz, "Opciones de ${template.name}", tint = MaterialTheme.colorScheme.primary) }
+                IconButton({ menu = true }, Modifier.size(32.dp)) { Icon(Icons.Default.MoreHoriz, t("Opciones de ${template.name}", "Options for ${template.name}"), tint = MaterialTheme.colorScheme.primary) }
                 DropdownMenu(menu, { menu = false }) {
-                    MenuItem("Editar", Icons.Default.Edit) { menu = false; nav.go(Screen.Edit(template)) }
-                    MenuItem(if (template.icon == null) "Poner icono" else "Icono y color", Icons.Default.Palette) { menu = false; dialog = "icon" }
-                    MenuItem("Duplicar", Icons.Default.ContentCopy) { menu = false; app.store.run { save(template.restarted(Kind.TEMPLATE, 0, null).copy(name = "${template.name} (copia)")) } }
-                    if (folders.isNotEmpty()) MenuItem("Mover a carpeta", Icons.Default.Folder) { menu = false; dialog = "folder" }
-                    MenuItem("Eliminar", Icons.Default.Delete, danger = true) { menu = false; dialog = "delete" }
+                    MenuItem(t("Editar", "Edit"), Icons.Default.Edit) { menu = false; nav.go(Screen.Edit(template)) }
+                    MenuItem(if (template.icon == null) t("Poner icono", "Add icon") else t("Icono y color", "Icon and colour"), Icons.Default.Palette) { menu = false; dialog = "icon" }
+                    MenuItem(t("Duplicar", "Duplicate"), Icons.Default.ContentCopy) { menu = false; app.store.run { save(template.restarted(Kind.TEMPLATE, 0, null).copy(name = t("${template.name} (copia)", "${template.name} (copy)"))) } }
+                    if (folders.isNotEmpty()) MenuItem(t("Mover a carpeta", "Move to folder"), Icons.Default.Folder) { menu = false; dialog = "folder" }
+                    MenuItem(t("Eliminar", "Delete"), Icons.Default.Delete, danger = true) { menu = false; dialog = "delete" }
                 }
             }
         }
         Muted(lines.joinToString(", "), maxLines = 3)
         Spacer(Modifier.height(8.dp))
-        Muted(if (last == null) "Sin hacer todavía" else "Última vez: ${millisText(last.startedAt, "d MMM yyyy")}")
+        Muted(if (last == null) t("Sin hacer todavía", "Not done yet") else t("Última vez: ${millisText(last.startedAt, "d MMM yyyy")}", "Last time: ${millisText(last.startedAt, "d MMM yyyy")}"))
     }
     if (open) AlertDialog(
         onDismissRequest = { open = false },
@@ -125,13 +125,13 @@ private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Wor
                 lines.forEach { Text(it, Modifier.padding(vertical = 4.dp)) }
             }
         },
-        confirmButton = { Button({ open = false; onStart(template) }, shape = MaterialTheme.shapes.small) { Text("Empezar") } },
-        dismissButton = { TextButton({ open = false; nav.go(Screen.Edit(template)) }) { Text("Editar") } },
+        confirmButton = { Button({ open = false; onStart(template) }, shape = MaterialTheme.shapes.small) { Text(t("Empezar", "Start")) } },
+        dismissButton = { TextButton({ open = false; nav.go(Screen.Edit(template)) }) { Text(t("Editar", "Edit")) } },
     )
     when (dialog) {
         "icon" -> BadgeDialog(template.icon, template.color, { dialog = null }) { icon, color -> app.store.run { save(template.copy(icon = icon, color = color)) } }
-        "delete" -> Confirm("¿Eliminar «${template.name}»?", "Los entrenamientos que hiciste con ella se conservan.", "Eliminar", danger = true, { dialog = null }) { app.store.run { deleteWorkout(template.id) } }
-        "folder" -> Choose("Mover a", listOf<Folder?>(null) + folders, folders.firstOrNull { it.id == template.folderId }, { it?.name ?: "Mis plantillas" }, { dialog = null }) { app.store.run { save(template.copy(folderId = it?.id)) } }
+        "delete" -> Confirm(t("¿Eliminar «${template.name}»?", "Delete “${template.name}”?"), t("Los entrenamientos que hiciste con ella se conservan.", "The workouts you did with it are kept."), t("Eliminar", "Delete"), danger = true, { dialog = null }) { app.store.run { deleteWorkout(template.id) } }
+        "folder" -> Choose(t("Mover a", "Move to"), listOf<Folder?>(null) + folders, folders.firstOrNull { it.id == template.folderId }, { it?.name ?: t("Mis plantillas", "My templates") }, { dialog = null }) { app.store.run { save(template.copy(folderId = it?.id)) } }
     }
 }
 
@@ -149,8 +149,8 @@ fun WorkoutCard(workout: Workout, history: List<Workout>, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Row {
-            Text("Series", Modifier.weight(1.6f), fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            Text("Mejor serie", Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Text(t("Series", "Sets"), Modifier.weight(1.6f), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Text(t("Mejor serie", "Best set"), Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 14.sp)
         }
         workout.exercises.forEach { entry ->
             val exercise = exercises[entry.exerciseId] ?: return@forEach
@@ -168,7 +168,7 @@ fun WorkoutCard(workout: Workout, history: List<Workout>, onClick: () -> Unit) {
 private fun Totals(workout: Workout, exercises: Map<Long, Exercise>, records: Int) = Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
     Total(Icons.Default.Schedule, durationText((workout.endedAt ?: workout.startedAt) - workout.startedAt))
     Total(Icons.Default.FitnessCenter, "${formatNumber(workoutVolume(workout, exercises), 1)} kg")
-    if (records > 0) Total(Icons.Default.EmojiEvents, if (records == 1) "1 récord" else "$records récords")
+    if (records > 0) Total(Icons.Default.EmojiEvents, if (records == 1) t("1 récord", "1 record") else t("$records récords", "$records records"))
 }
 
 @Composable
@@ -182,15 +182,15 @@ private fun Total(icon: ImageVector, text: String) = Row(verticalAlignment = Ali
 fun HistoryTab() {
     val nav = LocalNav.current
     val history by LocalApp.current.store.history.collectAsStateWithLifecycle()
-    Page("Historial", actions = { IconButton({ nav.go(Screen.Calendar) }) { Icon(Icons.Default.CalendarMonth, "Calendario") } }) { padding ->
-        if (history.isEmpty()) return@Page Empty("Aún no hay entrenamientos", "Los que termines aparecerán aquí.", Modifier.padding(padding).padding(top = 120.dp))
+    Page(t("Historial", "History"), actions = { IconButton({ nav.go(Screen.Calendar) }) { Icon(Icons.Default.CalendarMonth, t("Calendario", "Calendar")) } }) { padding ->
+        if (history.isEmpty()) return@Page Empty(t("Aún no hay entrenamientos", "No workouts yet"), t("Los que termines aparecerán aquí.", "The ones you finish will show here."), Modifier.padding(padding).padding(top = 120.dp))
         val months = remember(history) { history.groupBy { YearMonth.from(dayOf(it.startedAt)) } }
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             months.forEach { (month, workouts) ->
                 item(key = month.toString()) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Heading(monthTitle(month), Modifier.weight(1f))
-                        Muted(if (workouts.size == 1) "1 entrenamiento" else "${workouts.size} entrenamientos")
+                        Muted(if (workouts.size == 1) t("1 entrenamiento", "1 workout") else t("${workouts.size} entrenamientos", "${workouts.size} workouts"))
                     }
                 }
                 items(workouts, key = { it.id }) { w -> WorkoutCard(w, history) { nav.go(Screen.WorkoutDetail(w.id)) } }
@@ -200,7 +200,7 @@ fun HistoryTab() {
 }
 
 private fun monthTitle(month: YearMonth) =
-    month.month.getDisplayName(TextStyle.FULL_STANDALONE, SPANISH).replaceFirstChar { it.uppercase(SPANISH) } + if (month.year == LocalDate.now().year) "" else " ${month.year}"
+    month.month.getDisplayName(TextStyle.FULL_STANDALONE, Lang.locale).replaceFirstChar { it.uppercase(Lang.locale) } + if (month.year == LocalDate.now().year) "" else " ${month.year}"
 
 /** Every month, with the trained days in green; only those can be tapped, and what was done then pops up. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -214,10 +214,10 @@ fun CalendarScreen() {
     val first = days.keys.minOrNull()?.let(YearMonth::from)?.takeIf { it < current.minusMonths(11) } ?: current.minusMonths(11)
     val months = remember(first, current) { generateSequence(current) { it.minusMonths(1) }.takeWhile { it >= first }.toList() }
     var open by remember { mutableStateOf<LocalDate?>(null) }
-    Page("Calendario", nav::back) { padding ->
+    Page(t("Calendario", "Calendar"), nav::back) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.SHORT, SPANISH).uppercase(SPANISH), Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+                DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.SHORT, Lang.locale).uppercase(Lang.locale), Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             LazyColumn(Modifier.weight(1f), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
@@ -235,14 +235,14 @@ fun CalendarScreen() {
     }
 }
 
-private fun dayTitle(day: LocalDate) = java.time.format.DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", SPANISH).format(day).replaceFirstChar { it.uppercase(SPANISH) }
+private fun dayTitle(day: LocalDate) = java.time.format.DateTimeFormatter.ofPattern(t("EEEE, d 'de' MMMM", "EEEE, d MMMM"), Lang.locale).format(day).replaceFirstChar { it.uppercase(Lang.locale) }
 
 @Composable
 private fun Month(month: YearMonth, trained: Set<LocalDate>, today: LocalDate, onOpen: (LocalDate) -> Unit) = Column(Modifier.padding(bottom = 18.dp)) {
     val count = trained.count { YearMonth.from(it) == month }
     Row(Modifier.padding(vertical = 8.dp)) {
         Text(monthTitle(month), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        if (count > 0) Muted(if (count == 1) "1 día" else "$count días")
+        if (count > 0) Muted(if (count == 1) t("1 día", "1 day") else t("$count días", "$count days"))
     }
     val blanks = month.atDay(1).dayOfWeek.value - 1
     (List<LocalDate?>(blanks) { null } + (1..month.lengthOfMonth()).map(month::atDay)).chunked(7).forEach { week ->
@@ -283,13 +283,13 @@ fun WorkoutDetailScreen(id: Long) {
     val records = remember(workout, history, exercises) { workout?.let { recordsBroken(it, history, exercises) }.orEmpty() }
     Page("", nav::back, {
         if (workout != null) {
-            IconButton({ shareText(context, workoutText(workout, exercises)) }) { Icon(Icons.Default.Share, "Compartir") }
+            IconButton({ shareText(context, workoutText(workout, exercises)) }) { Icon(Icons.Default.Share, t("Compartir", "Share")) }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Más opciones") }
+                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, t("Más opciones", "More options")) }
                 DropdownMenu(menu, { menu = false }) {
-                    MenuItem("Editar", Icons.Default.Edit) { menu = false; nav.go(Screen.Edit(workout)) }
-                    MenuItem("Guardar como plantilla", Icons.Default.BookmarkAdd) { menu = false; app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null)) }; dialog = "saved" }
-                    MenuItem("Eliminar", Icons.Default.Delete, danger = true) { menu = false; dialog = "delete" }
+                    MenuItem(t("Editar", "Edit"), Icons.Default.Edit) { menu = false; nav.go(Screen.Edit(workout)) }
+                    MenuItem(t("Guardar como plantilla", "Save as template"), Icons.Default.BookmarkAdd) { menu = false; app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null)) }; dialog = "saved" }
+                    MenuItem(t("Eliminar", "Delete"), Icons.Default.Delete, danger = true) { menu = false; dialog = "delete" }
                 }
             }
         }
@@ -313,7 +313,7 @@ fun WorkoutDetailScreen(id: Long) {
                             Text(exercise.name, Modifier.weight(1f).clickable { nav.go(Screen.ExerciseDetail(exercise.id)) }, fontWeight = FontWeight.SemiBold)
                             if (weights) Text("1RM", fontWeight = FontWeight.SemiBold)
                         }
-                        if (entry.superset != null) Muted("Superserie")
+                        if (entry.superset != null) Muted(t("Superserie", "Superset"))
                         if (entry.note.isNotEmpty()) Muted(entry.note)
                         entry.sets.forEachIndexed { i, set ->
                             Row(Modifier.padding(top = 6.dp)) {
@@ -331,13 +331,13 @@ fun WorkoutDetailScreen(id: Long) {
                 }
             }
             val again = { app.rest.stop(); app.begin(nav, workout, workout.templateId) }
-            Button({ if (active == null) again() else dialog = "again" }, Modifier.fillMaxWidth().padding(16.dp).height(50.dp), shape = MaterialTheme.shapes.small) { Text("REALIZAR DE NUEVO", letterSpacing = 1.sp) }
-            if (dialog == "again") Confirm("Ya hay un entrenamiento en curso", "Si empiezas otro, se pierde el que tienes abierto.", "Empezar otro", danger = true, { dialog = null }, again)
+            Button({ if (active == null) again() else dialog = "again" }, Modifier.fillMaxWidth().padding(16.dp).height(50.dp), shape = MaterialTheme.shapes.small) { Text(t("REALIZAR DE NUEVO", "DO IT AGAIN"), letterSpacing = 1.sp) }
+            if (dialog == "again") Confirm(t("Ya hay un entrenamiento en curso", "A workout is already in progress"), t("Si empiezas otro, se pierde el que tienes abierto.", "If you start another, the open one is lost."), t("Empezar otro", "Start another"), danger = true, { dialog = null }, again)
         }
     }
     when (dialog) {
-        "delete" -> Confirm("¿Eliminar este entrenamiento?", "Desaparece del historial, del calendario y de las gráficas. No se puede deshacer.", "Eliminar", danger = true, { dialog = null }) { nav.back(); app.store.run { deleteWorkout(id) } }
-        "saved" -> AlertDialog({ dialog = null }, { TextButton({ dialog = null }) { Text("Vale") } }, text = { Text("Guardado en Mis plantillas.") })
+        "delete" -> Confirm(t("¿Eliminar este entrenamiento?", "Delete this workout?"), t("Desaparece del historial, del calendario y de las gráficas. No se puede deshacer.", "It goes from the history, the calendar and the charts. This can't be undone."), t("Eliminar", "Delete"), danger = true, { dialog = null }) { nav.back(); app.store.run { deleteWorkout(id) } }
+        "saved" -> AlertDialog({ dialog = null }, { TextButton({ dialog = null }) { Text(t("Vale", "OK")) } }, text = { Text(t("Guardado en Mis plantillas.", "Saved in My templates.")) })
     }
 }
 
@@ -345,7 +345,7 @@ fun WorkoutDetailScreen(id: Long) {
 private fun RecordChip(text: String) = Row(
     Modifier.clip(CircleShape).background(Color(0x3326B99A)).border(1.dp, Color(0xFF26B99A), CircleShape).padding(horizontal = 9.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Icon(Icons.Default.EmojiEvents, "Récord", Modifier.size(13.dp), tint = Color(0xFF26B99A))
+    Icon(Icons.Default.EmojiEvents, t("Récord", "Record"), Modifier.size(13.dp), tint = Color(0xFF26B99A))
     Spacer(Modifier.width(4.dp))
     Text(text, color = Color(0xFF26B99A), fontSize = 13.sp)
 }

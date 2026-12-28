@@ -1,5 +1,6 @@
 package app.gymtracker
 
+import app.gymtracker.domain.t
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color
@@ -25,9 +26,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gymtracker.timer.OPEN_SESSION
 import app.gymtracker.ui.*
 
-private val TABS = listOf(
-    "Perfil" to Icons.Default.Person, "Historial" to Icons.Default.Schedule, "Entrenar" to Icons.Default.Add,
-    "Ejercicios" to Icons.Default.FitnessCenter, "Medidas" to Icons.Default.Straighten,
+private val TABS get() = listOf(
+    t("Perfil", "Profile") to Icons.Default.Person, t("Historial", "History") to Icons.Default.Schedule, t("Entrenar", "Train") to Icons.Default.Add,
+    t("Ejercicios", "Exercises") to Icons.Default.FitnessCenter, t("Medidas", "Measures") to Icons.Default.Straighten,
 )
 
 class MainActivity : ComponentActivity() {
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(style, style)
             }
-            CompositionLocalProvider(LocalNav provides nav, LocalApp provides app) { GymTheme(dark) { Root() } }
+            CompositionLocalProvider(LocalNav provides nav, LocalApp provides app) { key(prefs.language) { GymTheme(dark) { Root() } } }
         }
     }
 }

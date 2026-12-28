@@ -11,6 +11,9 @@ Estudio de una sesión real hecha en Strong para Android el 28 de diciembre de 2
 | Tabla por ejercicio: serie, anterior, kg, reps y marca | Igual; al tocar "anterior" se copian sus valores |
 | Tipos de serie: calentamiento (W), decreciente (D), fallo (F), con ayuda | Igual |
 | Descanso bajo cada serie; al marcarla empieza la cuenta atrás | Igual |
+| Al empezar el descanso, su línea se ensancha en una barra que se vacía; al acabar se comprime en verde, junto a la serie hecha | Igual, animado |
+| Si el descanso acaba con sus controles abiertos, pasa a la serie siguiente con el teclado listo | Igual |
+| Una serie nueva sugiere en gris los valores de la anterior | Igual |
 | Controles del descanso: pausa, − / +, reiniciar, omitir | Igual, con −10, +10 y +30 s |
 | Aviso con cuenta atrás, "Siguiente: …", Pausa, Omitir y +30 s | Igual, y dice también el peso y las repeticiones |
 | Teclado propio con − / +, discos, RPE de 6 a 10 y Siguiente | Igual |

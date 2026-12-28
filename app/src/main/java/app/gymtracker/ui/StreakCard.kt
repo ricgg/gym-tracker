@@ -57,18 +57,18 @@ fun StreakCard(history: List<Workout>) {
             Column {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("$current", fontSize = 46.sp, lineHeight = 48.sp, fontWeight = FontWeight.Black)
-                    Text(if (current == 1) "día de racha" else "días de racha", Modifier.padding(start = 8.dp, bottom = 7.dp), fontWeight = FontWeight.SemiBold)
+                    Text(if (current == 1) t("día de racha", "day streak") else t("días de racha", "day streak"), Modifier.padding(start = 8.dp, bottom = 7.dp), fontWeight = FontWeight.SemiBold)
                 }
                 Text(
                     when {
-                        current == 0 -> "Entrena hoy y enciende la llama"
-                        !done -> "Entrena hoy para no perderla"
-                        current >= 30 -> "Llama morada. Imparable."
-                        else -> "¡Hoy ya has cumplido!"
+                        current == 0 -> t("Entrena hoy y enciende la llama", "Train today and light the flame")
+                        !done -> t("Entrena hoy para no perderla", "Train today to keep it")
+                        current >= 30 -> t("Llama morada. Imparable.", "Purple flame. Unstoppable.")
+                        else -> t("¡Hoy ya has cumplido!", "Today is done!")
                     },
                     fontSize = 14.sp,
                 )
-                if (best > 0) Muted("Mejor racha: $best ${if (best == 1) "día" else "días"}")
+                if (best > 0) Muted(t("Mejor racha: $best ${if (best == 1) "día" else "días"}", "Best streak: $best ${if (best == 1) "day" else "days"}"))
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -77,13 +77,13 @@ fun StreakCard(history: List<Workout>) {
             (0L..6L).map(monday::plusDays).forEach { day ->
                 val trained = day in days
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(day.dayOfWeek.getDisplayName(TextStyle.NARROW, SPANISH), fontSize = 12.sp, fontWeight = if (day == today) FontWeight.Black else FontWeight.Medium)
+                    Text(day.dayOfWeek.getDisplayName(TextStyle.NARROW, Lang.locale), fontSize = 12.sp, fontWeight = if (day == today) FontWeight.Black else FontWeight.Medium)
                     Spacer(Modifier.height(4.dp))
                     Box(
                         Modifier.size(30.dp).clip(CircleShape).background(if (trained) heatOf(current.coerceAtLeast(1)) else MaterialTheme.colorScheme.surfaceVariant)
                             .then(if (day == today && !trained) Modifier.border(2.dp, heat, CircleShape) else Modifier),
                         contentAlignment = Alignment.Center,
-                    ) { if (trained) Icon(Icons.Default.Check, "Entrenado", Modifier.size(18.dp), tint = Color.White) }
+                    ) { if (trained) Icon(Icons.Default.Check, t("Entrenado", "Trained"), Modifier.size(18.dp), tint = Color.White) }
                 }
             }
         }
@@ -91,7 +91,7 @@ fun StreakCard(history: List<Workout>) {
             Spacer(Modifier.height(14.dp))
             LinearProgressIndicator({ current.toFloat() / goal }, Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = heat, trackColor = MaterialTheme.colorScheme.surfaceVariant, gapSize = 0.dp, drawStopIndicator = {})
             Spacer(Modifier.height(4.dp))
-            Muted("Próxima meta: $goal días")
+            Muted(t("Próxima meta: $goal días", "Next goal: $goal days"))
         }
     }
 }

@@ -1,5 +1,6 @@
 package app.gymtracker.timer
 
+import app.gymtracker.domain.t
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -11,6 +12,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -45,6 +48,8 @@ private val OVER = longArrayOf(0, 700, 150, 300)
 /**
  * One rest at a time. An exact alarm ends it, so it rings with the screen off
  * or the app closed; the notification counts by itself, with no service running.
+ * Android may hold an alarm set a few seconds ahead, so while the app is alive a
+ * handler does the same on time and the alarm then finds nothing left to do.
  */
 class RestTimer(private val context: Context) {
     private val file = context.getSharedPreferences("rest", Context.MODE_PRIVATE)
@@ -53,13 +58,15 @@ class RestTimer(private val context: Context) {
         file.getString("rest", null)?.let { runCatching { json.decodeFromString<Rest>(it) }.getOrNull() }
     )
     private var session: Pair<String, Long>? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var counted = 0L
     private val vibrator = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java).defaultVibrator
     else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
 
     init {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_SESSION, "Entrenamiento en curso", NotificationManager.IMPORTANCE_LOW))
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_REST, "Fin del descanso", NotificationManager.IMPORTANCE_HIGH).apply {
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_SESSION, t("Entrenamiento en curso", "Workout in progress"), NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_REST, t("Fin del descanso", "Rest over"), NotificationManager.IMPORTANCE_HIGH).apply {
             // The timer vibrates by itself, so that it also does with the phone on silent.
             enableVibration(false)
         })
@@ -88,7 +95,7 @@ class RestTimer(private val context: Context) {
         set(null)
         vibrate(OVER)
         val builder = NotificationCompat.Builder(context, CHANNEL_REST).setSmallIcon(R.drawable.ic_dumbbell)
-            .setContentTitle(if (rest.work) "¡Tiempo cumplido!" else "Descanso terminado").setContentText(rest.next.ifEmpty { "A por la siguiente serie" })
+            .setContentTitle(if (rest.work) t("¡Tiempo cumplido!", "Time's up!") else t("Descanso terminado", "Rest over")).setContentText(rest.next.ifEmpty { t("A por la siguiente serie", "On to the next set") })
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(open()).setAutoCancel(true).setTimeoutAfter(60_000)
         post(FINISHED, builder)
@@ -96,7 +103,10 @@ class RestTimer(private val context: Context) {
 
     fun countDown() {
         val rest = current.value ?: return
-        if (rest.pausedLeft == null && rest.left(System.currentTimeMillis()) > 0) vibrate(COUNTDOWN)
+        val left = rest.left(System.currentTimeMillis())
+        if (rest.pausedLeft != null || left < COUNTDOWN_MS / 2 || counted == rest.endsAt) return
+        counted = rest.endsAt
+        vibrate(COUNTDOWN)
     }
 
     /** As an alarm: Android ignores any other kind from an app that isn't on screen. */
@@ -131,10 +141,14 @@ class RestTimer(private val context: Context) {
         val count = intent("count")
         alarms.cancel(ring)
         alarms.cancel(count)
+        handler.removeCallbacksAndMessages(null)
         vibrator.cancel()
         if (rest != null) {
             NotificationManagerCompat.from(context).cancel(FINISHED)
             if (rest.pausedLeft == null) {
+                val left = rest.left(System.currentTimeMillis())
+                if (left > COUNTDOWN_MS) handler.postDelayed(::countDown, left - COUNTDOWN_MS)
+                handler.postDelayed(::finish, left)
                 if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
                     alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.endsAt, ring)
                     if (rest.left(System.currentTimeMillis()) > COUNTDOWN_MS) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.endsAt - COUNTDOWN_MS, count)
@@ -150,13 +164,13 @@ class RestTimer(private val context: Context) {
         val builder = NotificationCompat.Builder(context, CHANNEL_SESSION).setSmallIcon(R.drawable.ic_dumbbell)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(open())
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        if (rest == null) builder.setContentTitle(name).setContentText("Entrenamiento en curso").setUsesChronometer(true).setWhen(startedAt).setShowWhen(true)
+        if (rest == null) builder.setContentTitle(name).setContentText(t("Entrenamiento en curso", "Workout in progress")).setUsesChronometer(true).setWhen(startedAt).setShowWhen(true)
         else {
             builder.setContentTitle(rest.next.ifEmpty { name })
-            if (rest.pausedLeft == null) builder.setContentText(if (rest.work) "En marcha" else "Descanso").setUsesChronometer(true).setChronometerCountDown(true).setWhen(rest.endsAt).setShowWhen(true)
-            else builder.setContentText("Descanso en pausa · ${formatClock(rest.pausedLeft / 1000)}").setShowWhen(false)
-            if (!rest.work) builder.addAction(0, if (rest.pausedLeft == null) "Pausa" else "Seguir", intent("pause"))
-                .addAction(0, "Omitir", intent("skip")).addAction(0, "+30 s", intent("more"))
+            if (rest.pausedLeft == null) builder.setContentText(if (rest.work) t("En marcha", "Running") else t("Descanso", "Rest")).setUsesChronometer(true).setChronometerCountDown(true).setWhen(rest.endsAt).setShowWhen(true)
+            else builder.setContentText(t("Descanso en pausa · ${formatClock(rest.pausedLeft / 1000)}", "Rest paused · ${formatClock(rest.pausedLeft / 1000)}")).setShowWhen(false)
+            if (!rest.work) builder.addAction(0, if (rest.pausedLeft == null) t("Pausa", "Pause") else t("Seguir", "Resume"), intent("pause"))
+                .addAction(0, t("Omitir", "Skip"), intent("skip")).addAction(0, "+30 s", intent("more"))
         }
         post(ONGOING, builder)
     }

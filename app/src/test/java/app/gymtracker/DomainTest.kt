@@ -222,4 +222,33 @@ class EditTest {
         assertTrue(SetEntry(1, seconds = 600).isComplete(Category.TIME_SPEED))
         assertEquals(setOf(RecordType.DURATION, RecordType.SPEED), bestRecords(run, listOf(session(1, 1, run, set))).keys)
     }
+
+    @Test fun `the English catalogue lines up and the language can go back and forth`() {
+        try {
+            val bench = app.gymtracker.data.seedExercises.first()
+            val pairs = app.gymtracker.data.seedExercises.map { es -> Lang.english = true; es to app.gymtracker.data.localized(es) }
+            assertTrue(pairs.all { (es, en) -> es.instructions != en.instructions })
+            assertEquals("Stairmaster", pairs.single { it.first.name.startsWith("Stairmaster") }.second.name)
+            assertEquals("Dead Hang", pairs.single { it.first.name == "Colgarse de la barra" }.second.name)
+            assertEquals("Distance Run", pairs.last().second.name)
+            assertEquals("22.5", formatNumber(22.5))
+            assertEquals("Push", app.gymtracker.data.localizedExample("Empuje"))
+            Lang.english = false
+            assertEquals(bench, app.gymtracker.data.localized(pairs.first().second))
+            assertEquals("Mi press", app.gymtracker.data.localized(bench.copy(name = "Mi press")).name)
+            assertEquals("Empuje", app.gymtracker.data.localizedExample("Push"))
+        } finally {
+            Lang.english = false
+        }
+    }
+
+    @Test fun `a set beyond last time's suggests the one above it`() {
+        val last = session(1, 1, squat, done(100.0, 5)).exercises[0]
+        val now = listOf(SetEntry(1), SetEntry(2), SetEntry(3, SetType.WARMUP), SetEntry(4))
+        assertEquals(100.0, suggestedSet(now, 1, last)!!.weight!!, 0.0)
+        assertEquals(5, suggestedSet(now, 3, last)!!.reps)
+        assertNull(suggestedSet(now, 2, last))
+        assertEquals(110.0, suggestedSet(listOf(SetEntry(1, weight = 110.0), SetEntry(2)), 1, null)!!.weight!!, 0.0)
+        assertNull(suggestedSet(now, 0, null))
+    }
 }

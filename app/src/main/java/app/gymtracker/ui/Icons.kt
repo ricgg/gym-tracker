@@ -1,5 +1,6 @@
 package app.gymtracker.ui
 
+import app.gymtracker.domain.t
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -52,65 +53,67 @@ fun DrawScope.drawFigure(figure: List<Muscle>, unit: Float, origin: Offset = Off
 }
 
 /** A template's icon. `id` is what is saved: never rename one. */
-class Badge(val id: String, val label: String, val parts: Set<BodyPart> = emptySet(), val back: Boolean = false, val top: Float = 0f, val vector: ImageVector? = null, val draw: (DrawScope.(Color) -> Unit)? = null)
+class Badge(val id: String, private val es: String, private val en: String, val parts: Set<BodyPart> = emptySet(), val back: Boolean = false, val top: Float = 0f, val vector: ImageVector? = null, val draw: (DrawScope.(Color) -> Unit)? = null) {
+    val label: String get() = t(es, en)
+}
 
 private val LEGS = setOf(BodyPart.QUADS, BodyPart.CALVES)
 
 val BODY_BADGES = listOf(
-    Badge("chest", "Pecho", setOf(BodyPart.CHEST)),
-    Badge("back", "Espalda", setOf(BodyPart.BACK), back = true),
-    Badge("shoulders", "Hombros", setOf(BodyPart.SHOULDERS)),
-    Badge("biceps", "Bíceps", setOf(BodyPart.BICEPS)),
-    Badge("arms", "Brazos", setOf(BodyPart.TRICEPS, BodyPart.FOREARMS), back = true),
-    Badge("core", "Core", setOf(BodyPart.CORE), top = 10f),
-    Badge("push", "Empuje", setOf(BodyPart.CHEST, BodyPart.SHOULDERS)),
-    Badge("upper", "Tren superior", setOf(BodyPart.CHEST, BodyPart.SHOULDERS, BodyPart.BICEPS, BodyPart.FOREARMS, BodyPart.CORE)),
-    Badge("glutes", "Glúteos", setOf(BodyPart.GLUTES), back = true, top = 60f),
-    Badge("legs", "Piernas", LEGS, top = 96f),
-    Badge("hamstrings", "Femorales", setOf(BodyPart.HAMSTRINGS), back = true, top = 90f),
+    Badge("chest", "Pecho", "Chest", setOf(BodyPart.CHEST)),
+    Badge("back", "Espalda", "Back", setOf(BodyPart.BACK), back = true),
+    Badge("shoulders", "Hombros", "Shoulders", setOf(BodyPart.SHOULDERS)),
+    Badge("biceps", "Bíceps", "Biceps", setOf(BodyPart.BICEPS)),
+    Badge("arms", "Brazos", "Arms", setOf(BodyPart.TRICEPS, BodyPart.FOREARMS), back = true),
+    Badge("core", "Core", "Core", setOf(BodyPart.CORE), top = 10f),
+    Badge("push", "Empuje", "Push", setOf(BodyPart.CHEST, BodyPart.SHOULDERS)),
+    Badge("upper", "Tren superior", "Upper body", setOf(BodyPart.CHEST, BodyPart.SHOULDERS, BodyPart.BICEPS, BodyPart.FOREARMS, BodyPart.CORE)),
+    Badge("glutes", "Glúteos", "Glutes", setOf(BodyPart.GLUTES), back = true, top = 60f),
+    Badge("legs", "Piernas", "Legs", LEGS, top = 96f),
+    Badge("hamstrings", "Femorales", "Hamstrings", setOf(BodyPart.HAMSTRINGS), back = true, top = 90f),
 )
 
 val GYM_BADGES = listOf(
-    Badge("dumbbell", "Mancuerna", vector = Icons.Default.FitnessCenter),
-    Badge("barbell", "Barra", draw = { color ->
+    Badge("dumbbell", "Mancuerna", "Dumbbell", vector = Icons.Default.FitnessCenter),
+    Badge("barbell", "Barra", "Barbell", draw = { color ->
         val u = size.width / 100
         fun bar(x: Float, y: Float, w: Float, h: Float) = drawRoundRect(color, Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(3 * u))
         bar(4f, 46f, 92f, 8f)
         listOf(14f, 78f).forEach { bar(it, 22f, 8f, 56f) }
         listOf(25f, 68f).forEach { bar(it, 32f, 7f, 36f) }
     }),
-    Badge("kettlebell", "Kettlebell", draw = { color ->
+    Badge("kettlebell", "Kettlebell", "Kettlebell", draw = { color ->
         val u = size.width / 100
         drawCircle(color, 29 * u, Offset(50 * u, 63 * u))
         drawRoundRect(color, Offset(32 * u, 12 * u), Size(36 * u, 42 * u), CornerRadius(14 * u), Stroke(9 * u))
     }),
-    Badge("plate", "Disco", draw = { color ->
+    Badge("plate", "Disco", "Plate", draw = { color ->
         val u = size.width / 100
         drawCircle(color, 33 * u, style = Stroke(17 * u))
         drawCircle(color, 11 * u, style = Stroke(6 * u))
     }),
-    Badge("body", "Cuerpo", vector = Icons.Default.AccessibilityNew),
-    Badge("gymnastics", "Gimnasia", vector = Icons.Default.SportsGymnastics),
-    Badge("run", "Correr", vector = Icons.AutoMirrored.Filled.DirectionsRun),
-    Badge("bike", "Bicicleta", vector = Icons.AutoMirrored.Filled.DirectionsBike),
-    Badge("row", "Remo", vector = Icons.Default.Rowing),
-    Badge("swim", "Natación", vector = Icons.Default.Pool),
-    Badge("fight", "Combate", vector = Icons.Default.SportsMartialArts),
-    Badge("stretch", "Estirar", vector = Icons.Default.SelfImprovement),
-    Badge("heart", "Pulso", vector = Icons.Default.MonitorHeart),
-    Badge("fire", "Fuego", vector = Icons.Default.LocalFireDepartment),
-    Badge("bolt", "Rayo", vector = Icons.Default.Bolt),
-    Badge("trophy", "Trofeo", vector = Icons.Default.EmojiEvents),
-    Badge("timer", "Cronómetro", vector = Icons.Default.Timer),
-    Badge("star", "Estrella", vector = Icons.Default.Star),
+    Badge("body", "Cuerpo", "Body", vector = Icons.Default.AccessibilityNew),
+    Badge("gymnastics", "Gimnasia", "Gymnastics", vector = Icons.Default.SportsGymnastics),
+    Badge("run", "Correr", "Running", vector = Icons.AutoMirrored.Filled.DirectionsRun),
+    Badge("bike", "Bicicleta", "Bike", vector = Icons.AutoMirrored.Filled.DirectionsBike),
+    Badge("row", "Remo", "Rowing", vector = Icons.Default.Rowing),
+    Badge("swim", "Natación", "Swimming", vector = Icons.Default.Pool),
+    Badge("fight", "Combate", "Combat", vector = Icons.Default.SportsMartialArts),
+    Badge("stretch", "Estirar", "Stretching", vector = Icons.Default.SelfImprovement),
+    Badge("heart", "Pulso", "Pulse", vector = Icons.Default.MonitorHeart),
+    Badge("fire", "Fuego", "Fire", vector = Icons.Default.LocalFireDepartment),
+    Badge("bolt", "Rayo", "Lightning", vector = Icons.Default.Bolt),
+    Badge("trophy", "Trofeo", "Trophy", vector = Icons.Default.EmojiEvents),
+    Badge("timer", "Cronómetro", "Stopwatch", vector = Icons.Default.Timer),
+    Badge("star", "Estrella", "Star", vector = Icons.Default.Star),
 )
 /** Only for filters and the exercise list: too fine, or too plain, for a template. */
 private val FILTER_BADGES = listOf(
-    Badge("triceps", "Tríceps", setOf(BodyPart.TRICEPS), back = true),
-    Badge("forearms", "Antebrazos", setOf(BodyPart.FOREARMS), top = 14f),
-    Badge("quads", "Cuádriceps", setOf(BodyPart.QUADS), top = 84f),
-    Badge("calves", "Gemelos", setOf(BodyPart.CALVES), top = 100f),
-    Badge("machine", "Máquina", draw = { color ->
+    Badge("triceps", "Tríceps", "Triceps", setOf(BodyPart.TRICEPS), back = true),
+    Badge("forearms", "Antebrazos", "Forearms", setOf(BodyPart.FOREARMS), top = 14f),
+    Badge("quads", "Cuádriceps", "Quads", setOf(BodyPart.QUADS), top = 84f),
+    Badge("calves", "Gemelos", "Calves", setOf(BodyPart.CALVES), top = 100f),
+    Badge("machine", "Máquina", "Machine", draw = { color ->
         val u = size.width / 100
         fun bar(x: Float, y: Float, w: Float, h: Float, alpha: Float = 1f) = drawRoundRect(color.copy(alpha = alpha), Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(3 * u))
         bar(12f, 6f, 7f, 88f)
@@ -119,7 +122,7 @@ private val FILTER_BADGES = listOf(
         bar(47f, 10f, 6f, 40f)
         listOf(38f, 52f, 66f, 80f).forEachIndexed { i, y -> bar(26f, y, 48f, 10f, if (i < 2) 1f else .4f) }
     }),
-    Badge("cable", "Polea", draw = { color ->
+    Badge("cable", "Polea", "Cable", draw = { color ->
         val u = size.width / 100
         drawCircle(color, 15 * u, Offset(32 * u, 24 * u), style = Stroke(8 * u))
         drawLine(color, Offset(47 * u, 24 * u), Offset(68 * u, 66 * u), 6 * u)
@@ -177,21 +180,21 @@ fun BadgeDialog(icon: String?, color: Long?, onDismiss: () -> Unit, onSave: (Str
     var tint by remember { mutableStateOf(color) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Icono y color") },
+        title = { Text(t("Icono y color", "Icon and colour")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Muted("Color (opcional)")
+                Muted(t("Color (opcional)", "Colour (optional)"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     (listOf<Long?>(null) + BADGE_COLORS).forEachIndexed { i, option ->
                         Box(
                             Modifier.size(38.dp).clip(CircleShape).background(option?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant)
                                 .then(if (tint == option) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                                .clickable { tint = option }.semantics { contentDescription = if (option == null) "Sin color" else "Color $i" },
+                                .clickable { tint = option }.semantics { contentDescription = if (option == null) t("Sin color", "No colour") else t("Color $i", "Colour $i") },
                             contentAlignment = Alignment.Center,
                         ) { if (option == null) Icon(Icons.Default.FormatColorReset, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
-                listOf("Partes del cuerpo" to BODY_BADGES, "Gimnasio" to GYM_BADGES).forEach { (title, group) ->
+                listOf(t("Partes del cuerpo", "Body parts") to BODY_BADGES, t("Gimnasio", "Gym") to GYM_BADGES).forEach { (title, group) ->
                     Muted(title)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         group.forEach { badge ->
@@ -204,10 +207,10 @@ fun BadgeDialog(icon: String?, color: Long?, onDismiss: () -> Unit, onSave: (Str
                 }
             }
         },
-        confirmButton = { TextButton({ onDismiss(); onSave(chosen, tint.takeIf { chosen != null }) }) { Text("Guardar") } },
+        confirmButton = { TextButton({ onDismiss(); onSave(chosen, tint.takeIf { chosen != null }) }) { Text(t("Guardar", "Save")) } },
         dismissButton = {
-            if (icon != null) TextButton({ onDismiss(); onSave(null, null) }) { Text("Quitar icono", color = MaterialTheme.colorScheme.error) }
-            TextButton(onDismiss) { Text("Cancelar") }
+            if (icon != null) TextButton({ onDismiss(); onSave(null, null) }) { Text(t("Quitar icono", "Remove icon"), color = MaterialTheme.colorScheme.error) }
+            TextButton(onDismiss) { Text(t("Cancelar", "Cancel")) }
         },
     )
 }

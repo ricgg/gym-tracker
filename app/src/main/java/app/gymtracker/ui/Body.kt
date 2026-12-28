@@ -1,6 +1,8 @@
 package app.gymtracker.ui
 
 import android.annotation.SuppressLint
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -32,6 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gymtracker.data.Store
 import app.gymtracker.domain.*
+import app.gymtracker.widget.WeightWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,12 +50,12 @@ fun MeasuresTab() {
     val readings by app.store.readings.collectAsStateWithLifecycle()
     val latest = remember(readings) { readings.groupBy { it.measure }.mapValues { it.value.first() } }
     val weight = remember(readings) { measureSeries(readings.filter { it.measure == Measure.WEIGHT }) }
-    Page("Medidas") { padding ->
+    Page(t("Medidas", "Measures")) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-            item { Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text("Tu peso", fontWeight = FontWeight.SemiBold); WeightEntry() } }
-            item { MiniChart("Peso", weight, "kg", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), onExpand = { nav.go(Screen.Chart("measure:WEIGHT")) }) }
+            item { Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text(t("Tu peso", "Your weight"), fontWeight = FontWeight.SemiBold); WeightEntry() } }
+            item { MiniChart(t("Peso", "Weight"), weight, "kg", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), onExpand = { nav.go(Screen.Chart("measure:WEIGHT")) }) }
             Measure.entries.groupBy { it.part }.forEach { (part, measures) ->
-                if (part) item { Heading("Partes del cuerpo", Modifier.padding(16.dp, 20.dp, 16.dp, 8.dp)) }
+                if (part) item { Heading(t("Partes del cuerpo", "Body parts"), Modifier.padding(16.dp, 20.dp, 16.dp, 8.dp)) }
                 items(measures) { measure ->
                     Row(Modifier.fillMaxWidth().clickable { nav.go(Screen.MeasureDetail(measure)) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(measure.label, Modifier.weight(1f))
@@ -72,14 +75,14 @@ fun MeasureScreen(measure: Measure) {
     val all by app.store.readings.collectAsStateWithLifecycle()
     val readings = all.filter { it.measure == measure }
     var editing by remember { mutableStateOf<Reading?>(null) }
-    Page(measure.label, nav::back, { IconButton({ editing = Reading(0, measure, readings.firstOrNull()?.value ?: 0.0, System.currentTimeMillis()) }) { Icon(Icons.Default.Add, "Añadir") } }) { padding ->
+    Page(measure.label, nav::back, { IconButton({ editing = Reading(0, measure, readings.firstOrNull()?.value ?: 0.0, System.currentTimeMillis()) }) { Icon(Icons.Default.Add, t("Añadir", "Add")) } }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             item {
                 MiniChart(measure.label, remember(all) { measureSeries(readings) }, measure.unit, height = 180) { nav.go(Screen.Chart("measure:${measure.name}")) }
                 Spacer(Modifier.height(16.dp))
-                Button({ editing = Reading(0, measure, readings.firstOrNull()?.value ?: 0.0, System.currentTimeMillis()) }, Modifier.fillMaxWidth().height(48.dp), shape = MaterialTheme.shapes.small) { Text("AÑADIR MEDIDA") }
+                Button({ editing = Reading(0, measure, readings.firstOrNull()?.value ?: 0.0, System.currentTimeMillis()) }, Modifier.fillMaxWidth().height(48.dp), shape = MaterialTheme.shapes.small) { Text(t("AÑADIR MEDIDA", "ADD MEASUREMENT")) }
                 Spacer(Modifier.height(16.dp))
-                Muted("HISTORIAL")
+                Muted(t("HISTORIAL", "HISTORY"))
             }
             items(readings, key = { it.id }) { reading ->
                 Row(Modifier.fillMaxWidth().clickable { editing = reading }.padding(vertical = 14.dp)) {
@@ -112,10 +115,10 @@ private fun ReadingDialog(reading: Reading, onDismiss: () -> Unit) {
                 TextButton({ pickMoment(context, at) { at = minOf(it, System.currentTimeMillis()) } }) { Text(millisText(at, "d MMM yyyy, H:mm")) }
             }
         },
-        confirmButton = { TextButton({ onDismiss(); app.store.run { save(reading.copy(value = value!!, at = at)) } }, enabled = value != null) { Text("Guardar") } },
+        confirmButton = { TextButton({ onDismiss(); app.store.run { save(reading.copy(value = value!!, at = at)) } }, enabled = value != null) { Text(t("Guardar", "Save")) } },
         dismissButton = {
-            if (reading.id != 0L) TextButton({ onDismiss(); app.store.run { deleteReading(reading.id) } }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
-            TextButton(onDismiss) { Text("Cancelar") }
+            if (reading.id != 0L) TextButton({ onDismiss(); app.store.run { deleteReading(reading.id) } }) { Text(t("Eliminar", "Delete"), color = MaterialTheme.colorScheme.error) }
+            TextButton(onDismiss) { Text(t("Cancelar", "Cancel")) }
         },
     )
 }
@@ -125,7 +128,7 @@ private data class ChartData(val title: String, val unit: String, val points: Li
 private fun chartData(store: Store, key: String): ChartData? {
     if (key.startsWith("lifted")) {
         val name = key.substringAfter(':', "").ifEmpty { null }
-        return ChartData("Peso levantado" + if (name == null) "" else " · $name", "kg", liftedSeries(store.history.value, store.exercises.value, name))
+        return ChartData(t("Peso levantado", "Weight lifted") + if (name == null) "" else " · $name", "kg", liftedSeries(store.history.value, store.exercises.value, name))
     }
     val parts = key.split(":")
     if (parts[0] == "measure") {
@@ -160,8 +163,9 @@ fun ChartScreen(key: String) {
         val data = chartData(app.store, key)
         val drawings = app.store.drawings(key)
         value = buildJsonObject {
-            put("title", data?.title ?: "Gráfico")
+            put("title", data?.title ?: t("Gráfico", "Chart"))
             put("unit", data?.unit.orEmpty())
+            put("lang", if (Lang.english) "en" else "es")
             put("theme", if (dark) "dark" else "light")
             put("key", key)
             putJsonArray("averages") { if (key == "measure:WEIGHT") add(7) }
@@ -200,26 +204,26 @@ fun ProfileTab() {
     val readings by app.store.readings.collectAsStateWithLifecycle()
     val prefs by app.store.prefs.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
-    Page("Perfil", actions = { IconButton({ nav.go(Screen.Settings) }) { Icon(Icons.Default.Settings, "Ajustes") } }) { padding ->
+    Page(t("Perfil", "Profile"), actions = { IconButton({ nav.go(Screen.Settings) }) { Icon(Icons.Default.Settings, t("Ajustes", "Settings")) } }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { StreakCard(history) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Stat("${history.size}", "entrenamientos")
-                    Stat("${remember(history) { history.count { monday(dayOf(it.startedAt)) == monday(LocalDate.now()) } }}", "esta semana")
-                    Stat("${formatNumber(remember(history, exercises) { history.sumOf { workoutVolume(it, exercises) } } / 1000, 1)} t", "levantadas")
+                    Stat("${history.size}", t("entrenamientos", "workouts"))
+                    Stat("${remember(history) { history.count { monday(dayOf(it.startedAt)) == monday(LocalDate.now()) } }}", t("esta semana", "this week"))
+                    Stat("${formatNumber(remember(history, exercises) { history.sumOf { workoutVolume(it, exercises) } } / 1000, 1)} t", t("levantadas", "lifted"))
                 }
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Heading("Panel de control", Modifier.weight(1f))
+                    Heading(t("Panel de control", "Dashboard"), Modifier.weight(1f))
                     TextButton({ editing = true }) {
                         Icon(Icons.Default.Edit, null, Modifier.size(18.dp))
-                        Text("Editar", Modifier.padding(start = 6.dp))
+                        Text(t("Editar", "Edit"), Modifier.padding(start = 6.dp))
                     }
                 }
             }
-            if (prefs.widgets.isEmpty()) item { Panel(onClick = { editing = true }) { Text("Tu panel está vacío", fontWeight = FontWeight.SemiBold); Muted("Toca aquí para elegir qué tarjetas quieres ver") } }
+            if (prefs.widgets.isEmpty()) item { Panel(onClick = { editing = true }) { Text(t("Tu panel está vacío", "Your dashboard is empty"), fontWeight = FontWeight.SemiBold); Muted(t("Toca aquí para elegir qué tarjetas quieres ver", "Tap here to choose the cards you want to see")) } }
             items(prefs.widgets, key = { it }) { widget ->
                 when (widget) {
                     "lifted" -> LiftedCard(history, exercises)
@@ -247,7 +251,7 @@ private fun monday(day: LocalDate) = day.with(TemporalAdjusters.previousOrSame(D
 private fun EditWidgets(current: List<String>, exercises: Map<Long, Exercise>, history: List<Workout>, onDismiss: () -> Unit, onChange: (List<String>) -> Unit) {
     val done = remember(history, exercises) { history.flatMap { w -> w.exercises.map { it.exerciseId } }.distinct().mapNotNull { exercises[it] } }
     val options = remember(done) {
-        listOf("lifted" to "Peso levantado", "weeks" to "Entrenamientos por semana", "muscles" to "Músculos trabajados") +
+        listOf("lifted" to t("Peso levantado", "Weight lifted"), "weeks" to t("Entrenamientos por semana", "Workouts per week"), "muscles" to t("Músculos trabajados", "Muscles trained")) +
             Measure.entries.map { "measure:${it.name}" to it.label } +
             done.flatMap { e -> chartsFor(e.category).map { "exercise:${e.id}:${it.name}" to "${e.name} · ${it.label}" } }
     }
@@ -257,29 +261,29 @@ private fun EditWidgets(current: List<String>, exercises: Map<Long, Exercise>, h
         LazyColumn(Modifier.fillMaxHeight(.85f), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Heading("Editar panel", Modifier.weight(1f))
-                    TextButton(onDismiss) { Text("Hecho") }
+                    Heading(t("Editar panel", "Edit dashboard"), Modifier.weight(1f))
+                    TextButton(onDismiss) { Text(t("Hecho", "Done")) }
                 }
-                Muted("EN TU PANEL", Modifier.padding(top = 8.dp, bottom = 4.dp))
-                if (current.isEmpty()) Muted("Ninguna tarjeta. Añade las que quieras de la lista de abajo.")
+                Muted(t("EN TU PANEL", "ON YOUR DASHBOARD"), Modifier.padding(top = 8.dp, bottom = 4.dp))
+                if (current.isEmpty()) Muted(t("Ninguna tarjeta. Añade las que quieras de la lista de abajo.", "No cards. Add the ones you want from the list below."))
             }
             itemsIndexed(current, key = { _, key -> "on$key" }) { i, key ->
-                val label = labels[key] ?: "Ejercicio"
+                val label = labels[key] ?: t("Ejercicio", "Exercise")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ onChange(current - key) }) { Icon(Icons.Default.RemoveCircle, "Quitar $label", tint = MaterialTheme.colorScheme.error) }
+                    IconButton({ onChange(current - key) }) { Icon(Icons.Default.RemoveCircle, t("Quitar $label", "Remove $label"), tint = MaterialTheme.colorScheme.error) }
                     Text(label, Modifier.weight(1f))
-                    IconButton({ move(i, i - 1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, "Subir $label") }
-                    IconButton({ move(i, i + 1) }, enabled = i < current.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, "Bajar $label") }
+                    IconButton({ move(i, i - 1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, t("Subir $label", "Move $label up")) }
+                    IconButton({ move(i, i + 1) }, enabled = i < current.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, t("Bajar $label", "Move $label down")) }
                 }
             }
-            item { Muted("PARA AÑADIR", Modifier.padding(top = 20.dp, bottom = 4.dp)) }
+            item { Muted(t("PARA AÑADIR", "TO ADD"), Modifier.padding(top = 20.dp, bottom = 4.dp)) }
             items(options.filter { it.first !in current }, key = { "off${it.first}" }) { (key, label) ->
                 Row(Modifier.fillMaxWidth().clickable { onChange(current + key) }, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ onChange(current + key) }) { Icon(Icons.Default.AddCircle, "Añadir $label", tint = Green) }
+                    IconButton({ onChange(current + key) }) { Icon(Icons.Default.AddCircle, t("Añadir $label", "Add $label"), tint = Green) }
                     Text(label)
                 }
             }
-            item { Muted("Los ejercicios salen aquí cuando los haces por primera vez.", Modifier.padding(top = 12.dp)) }
+            item { Muted(t("Los ejercicios salen aquí cuando los haces por primera vez.", "Exercises show up here once you have done them."), Modifier.padding(top = 12.dp)) }
         }
     }
 }
@@ -292,9 +296,9 @@ private fun LiftedCard(history: List<Workout>, exercises: Map<Long, Exercise>) {
     var picked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val name = picked?.takeIf { it in names }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MiniChart("Peso levantado", remember(history, exercises, name) { liftedSeries(history, exercises, name) }, "kg") { nav.go(Screen.Chart(if (name == null) "lifted" else "lifted:$name")) }
+        MiniChart(t("Peso levantado", "Weight lifted"), remember(history, exercises, name) { liftedSeries(history, exercises, name) }, "kg") { nav.go(Screen.Chart(if (name == null) "lifted" else "lifted:$name")) }
         if (names.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (listOf<String?>(null) + names).forEach { option -> FilterChip(option == name, { picked = option }, { Text(option ?: "Todos") }, shape = RoundedCornerShape(13.dp)) }
+            (listOf<String?>(null) + names).forEach { option -> FilterChip(option == name, { picked = option }, { Text(option ?: t("Todos", "All")) }, shape = RoundedCornerShape(13.dp)) }
         }
     }
 }
@@ -305,7 +309,7 @@ private fun WeeksCard(history: List<Workout>) = Panel {
     val counts = remember(history) { history.groupingBy { monday(dayOf(it.startedAt)) }.eachCount() }
     val weeks = (7 downTo 0).map { current.minusWeeks(it.toLong()) }
     val top = maxOf(4, weeks.maxOf { counts[it] ?: 0 })
-    Text("Entrenamientos por semana", fontWeight = FontWeight.SemiBold)
+    Text(t("Entrenamientos por semana", "Workouts per week"), fontWeight = FontWeight.SemiBold)
     Row(Modifier.fillMaxWidth().height(150.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         weeks.forEach { week ->
             val count = counts[week] ?: 0
@@ -324,8 +328,8 @@ private fun MusclesCard(history: List<Workout>, exercises: Map<Long, Exercise>) 
     val sets = remember(history, exercises, days) { setsPerBodyPart(history, exercises, System.currentTimeMillis() - days * 86_400_000L) }
     val top = (sets.filterKeys { it != BodyPart.CARDIO && it != BodyPart.FULL_BODY }.values.maxOrNull() ?: 0).coerceAtLeast(1)
     val idle = MaterialTheme.colorScheme.outlineVariant
-    Text("Músculos trabajados", fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7, 30, 90).forEach { FilterChip(days == it, { days = it }, { Text("$it días") }, shape = RoundedCornerShape(13.dp)) } }
+    Text(t("Músculos trabajados", "Muscles trained"), fontWeight = FontWeight.SemiBold)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7, 30, 90).forEach { FilterChip(days == it, { days = it }, { Text(t("$it días", "$it days")) }, shape = RoundedCornerShape(13.dp)) } }
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf(FRONT, BACKSIDE).forEach { figure ->
             Canvas(Modifier.weight(1f).aspectRatio(100f / 200f)) {
@@ -336,11 +340,11 @@ private fun MusclesCard(history: List<Workout>, exercises: Map<Long, Exercise>) 
             }
         }
         Column(Modifier.weight(1.25f).padding(start = 8.dp)) {
-            if (sets.isEmpty()) Muted("Sin series en estos días")
+            if (sets.isEmpty()) Muted(t("Sin series en estos días", "No sets in these days"))
             sets.entries.sortedByDescending { it.value }.forEach { (part, count) ->
                 Row(Modifier.padding(vertical = 2.dp)) { Text(part.label, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1); Text("$count", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             }
-            if (sets.isNotEmpty()) Muted("series")
+            if (sets.isNotEmpty()) Muted(t("series", "sets"))
         }
     }
 }
@@ -360,52 +364,60 @@ fun SettingsScreen() {
             message = runCatching {
                 val text = app.store.export()
                 withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }
-            }.fold({ "Copia guardada." }, { "No se ha podido guardar la copia." })
+            }.fold({ t("Copia guardada.", "Backup saved.") }, { t("No se ha podido guardar la copia.", "The backup could not be saved.") })
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importing = it }
-    Page("Ajustes", nav::back) { padding ->
+    Page(t("Ajustes", "Settings"), nav::back) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Heading("Apariencia")
-            Option("Tema", themeName(prefs.dark)) { dialog = "theme" }
-            Section("Entrenamiento")
-            SwitchRow("Descanso automático", "Empieza al marcar una serie", prefs.autoRest) { on -> app.store.setPrefs { it.copy(autoRest = on) } }
-            SwitchRow("Pantalla encendida", "Mientras la sesión está abierta", prefs.keepScreenOn) { on -> app.store.setPrefs { it.copy(keepScreenOn = on) } }
-            SwitchRow("Efectos de sonido", "Al terminar un entrenamiento, con el volumen multimedia", prefs.sounds) { on -> app.store.setPrefs { it.copy(sounds = on) } }
-            SwitchRow("Confirmar al eliminar series", null, prefs.confirmDeleteSet) { on -> app.store.setPrefs { it.copy(confirmDeleteSet = on) } }
-            Option("Serie anterior", if (prefs.previousFromTemplate) "Misma plantilla" else "Cualquier entrenamiento") { dialog = "previous" }
-            Option("Discos disponibles", prefs.plates.joinToString(" · ") { formatNumber(it) }) { dialog = "plates" }
-            Section("Tus datos")
-            Muted("Todo se guarda solo en este móvil. Si desinstalas la app se borra: guarda una copia de vez en cuando.")
-            Option("Guardar copia", "Un archivo con todo, para otro móvil o por si acaso") { export.launch("gym-tracker-${LocalDate.now()}.json") }
-            Option("Restaurar copia", "Sustituye todo lo que hay en la app") { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
-            Section("Acerca de")
-            Text("Los gráficos ampliados usan TradingView Lightweight Charts™, Copyright © 2025 TradingView, Inc., con licencia Apache 2.0. https://www.tradingview.com/", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Heading(t("Apariencia", "Appearance"))
+            Option(t("Idioma", "Language"), languageName(prefs.language)) { dialog = "language" }
+            Option(t("Tema", "Theme"), themeName(prefs.dark)) { dialog = "theme" }
+            Section(t("Entrenamiento", "Workout"))
+            SwitchRow(t("Descanso automático", "Automatic rest"), t("Empieza al marcar una serie", "Starts when you tick a set"), prefs.autoRest) { on -> app.store.setPrefs { it.copy(autoRest = on) } }
+            SwitchRow(t("Pantalla encendida", "Keep screen on"), t("Mientras la sesión está abierta", "While the workout is open"), prefs.keepScreenOn) { on -> app.store.setPrefs { it.copy(keepScreenOn = on) } }
+            SwitchRow(t("Efectos de sonido", "Sound effects"), t("Al terminar un entrenamiento, con el volumen multimedia", "When you finish a workout, at media volume"), prefs.sounds) { on -> app.store.setPrefs { it.copy(sounds = on) } }
+            SwitchRow(t("Confirmar al eliminar series", "Confirm before deleting sets"), null, prefs.confirmDeleteSet) { on -> app.store.setPrefs { it.copy(confirmDeleteSet = on) } }
+            Option(t("Serie anterior", "Previous set"), if (prefs.previousFromTemplate) t("Misma plantilla", "Same template") else t("Cualquier entrenamiento", "Any workout")) { dialog = "previous" }
+            Option(t("Discos disponibles", "Available plates"), prefs.plates.joinToString(" · ") { formatNumber(it) }) { dialog = "plates" }
+            val widgets = remember { AppWidgetManager.getInstance(context) }
+            if (widgets.isRequestPinAppWidgetSupported) Option(t("Widget de peso", "Weight widget"), t("Ponlo en la pantalla de inicio y apunta tu peso sin abrir la app", "Put it on the home screen and log your weight without opening the app")) {
+                widgets.requestPinAppWidget(ComponentName(context, WeightWidget::class.java), null, null)
+            }
+            Section(t("Tus datos", "Your data"))
+            Muted(t("Todo se guarda solo en este móvil. Si desinstalas la app se borra: guarda una copia de vez en cuando.", "Everything is kept on this phone only. Uninstalling the app deletes it: save a backup now and then."))
+            Option(t("Guardar copia", "Save backup"), t("Un archivo con todo, para otro móvil o por si acaso", "One file with everything, for another phone or just in case")) { export.launch("gym-tracker-${LocalDate.now()}.json") }
+            Option(t("Restaurar copia", "Restore backup"), t("Sustituye todo lo que hay en la app", "Replaces everything in the app")) { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+            Section(t("Acerca de", "About"))
+            Text(t("Los gráficos ampliados usan TradingView Lightweight Charts™, Copyright © 2025 TradingView, Inc., con licencia Apache 2.0. https://www.tradingview.com/", "Expanded charts use TradingView Lightweight Charts™, Copyright © 2025 TradingView, Inc., under the Apache 2.0 licence. https://www.tradingview.com/"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     when (dialog) {
-        "theme" -> Choose("Tema", listOf(null, true, false), prefs.dark, ::themeName, { dialog = null }) { value -> app.store.setPrefs { it.copy(dark = value) } }
-        "previous" -> Choose("La columna Anterior muestra", listOf(false, true), prefs.previousFromTemplate, { if (it) "La última vez con la misma plantilla" else "La última vez en cualquier entrenamiento" }, { dialog = null }) { value -> app.store.setPrefs { it.copy(previousFromTemplate = value) } }
-        "plates" -> AlertDialog({ dialog = null }, { TextButton({ dialog = null }) { Text("Hecho") } }, title = { Text("Discos disponibles") }, text = {
+        "language" -> Choose("Idioma · Language", listOf(null, "es", "en"), prefs.language, ::languageName, { dialog = null }) { value -> app.store.setPrefs { it.copy(language = value) } }
+        "theme" -> Choose(t("Tema", "Theme"), listOf(null, true, false), prefs.dark, ::themeName, { dialog = null }) { value -> app.store.setPrefs { it.copy(dark = value) } }
+        "previous" -> Choose(t("La columna Anterior muestra", "The Previous column shows"), listOf(false, true), prefs.previousFromTemplate, { if (it) t("La última vez con la misma plantilla", "The last time with the same template") else t("La última vez en cualquier entrenamiento", "The last time in any workout") }, { dialog = null }) { value -> app.store.setPrefs { it.copy(previousFromTemplate = value) } }
+        "plates" -> AlertDialog({ dialog = null }, { TextButton({ dialog = null }) { Text(t("Hecho", "Done")) } }, title = { Text(t("Discos disponibles", "Available plates")) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 ALL_PLATES.forEach { plate -> SwitchRow("${formatNumber(plate)} kg", null, plate in prefs.plates) { on -> app.store.setPrefs { p -> p.copy(plates = (if (on) p.plates + plate else p.plates - plate).sortedDescending()) } } }
             }
         })
     }
-    message?.let { text -> AlertDialog({ message = null }, { TextButton({ message = null }) { Text("Vale") } }, text = { Text(text) }) }
+    message?.let { text -> AlertDialog({ message = null }, { TextButton({ message = null }) { Text(t("Vale", "OK")) } }, text = { Text(text) }) }
     importing?.let { uri ->
-        Confirm("¿Restaurar esta copia?", "Se borra todo lo que hay ahora en la app y se pone lo de la copia. No se puede deshacer.", "Restaurar", danger = true, { importing = null }) {
+        Confirm(t("¿Restaurar esta copia?", "Restore this backup?"), t("Se borra todo lo que hay ahora en la app y se pone lo de la copia. No se puede deshacer.", "Everything in the app now is deleted and replaced by the backup. This can't be undone."), t("Restaurar", "Restore"), danger = true, { importing = null }) {
             scope.launch {
                 message = runCatching {
                     val text = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
                     app.store.import(text)
-                }.fold({ "Copia restaurada." }, { "Ese archivo no es una copia válida. No se ha cambiado nada." })
+                }.fold({ t("Copia restaurada.", "Backup restored.") }, { t("Ese archivo no es una copia válida. No se ha cambiado nada.", "That file isn't a valid backup. Nothing was changed.") })
             }
         }
     }
 }
 
-private fun themeName(dark: Boolean?) = when (dark) { null -> "Como el móvil"; true -> "Oscuro"; false -> "Claro" }
+private fun languageName(code: String?) = when (code) { null -> t("Como el móvil", "Same as phone"); "es" -> "Español"; else -> "English" }
+
+private fun themeName(dark: Boolean?) = when (dark) { null -> t("Como el móvil", "Same as phone"); true -> t("Oscuro", "Dark"); false -> t("Claro", "Light") }
 
 @Composable
 private fun Section(title: String) = Heading(title, Modifier.padding(top = 26.dp, bottom = 6.dp))

@@ -6,7 +6,7 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginVertical="6dp" android:layout_weight="1" android:gravity="center_vertical">
         <TextView android:id="@+id/less" style="@style/WidgetButton" android:contentDescription="100 gramos menos" android:text="−" />
         <TextView android:id="@+id/value" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:autoSizeTextType="uniform" android:autoSizeMaxTextSize="26sp" android:autoSizeMinTextSize="12sp" android:gravity="center" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:autoSizeMaxTextSize="26sp" android:autoSizeMinTextSize="12sp" android:gravity="center" android:maxLines="1" android:text="— kg"
             android:textColor="@color/widget_text" android:textStyle="bold" />
         <TextView android:id="@+id/more" style="@style/WidgetButton" android:contentDescription="100 gramos más" android:text="+" />
     </LinearLayout>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { AVERAGE_COLORS, MAX_AVERAGES, MAX_DAYS, PRESETS } from "@/lib/averages";
+import { t } from "@/lib/lang";
 
 interface Props {
   averages: number[];
@@ -17,15 +18,20 @@ export function AveragesSheet({ averages, onToggle, onClose }: Props) {
   return (
     <div className="scrim" onClick={onClose}>
       <div className="sheet" onClick={(event) => event.stopPropagation()}>
-        <h2>Medias móviles</h2>
-        <p>Cada punto es la media de tus datos de los días anteriores. Puedes ver hasta {MAX_AVERAGES} a la vez.</p>
+        <h2>{t("Medias móviles", "Moving averages")}</h2>
+        <p>
+          {t(
+            `Cada punto es la media de tus datos de los días anteriores. Puedes ver hasta ${MAX_AVERAGES} a la vez.`,
+            `Each point is the mean of your readings over the days before it. You can see up to ${MAX_AVERAGES} at once.`
+          )}
+        </p>
         <div className="chips">
           {options.map((option) => {
             const index = averages.indexOf(option);
             return (
               <button key={option} aria-pressed={index >= 0} disabled={index < 0 && full} onClick={() => onToggle(option)}>
                 {index >= 0 && <span className="swatch" style={{ background: `var(${AVERAGE_COLORS[index]})` }} />}
-                {option} días
+                {option} {t("días", "days")}
               </button>
             );
           })}
@@ -43,13 +49,13 @@ export function AveragesSheet({ averages, onToggle, onClose }: Props) {
             inputMode="numeric"
             min={2}
             max={MAX_DAYS}
-            placeholder="Otro número de días"
-            aria-label="Número de días"
+            placeholder={t("Otro número de días", "Another number of days")}
+            aria-label={t("Número de días", "Number of days")}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
           />
           <button type="submit" disabled={full || !Number.isInteger(days) || days < 2 || days > MAX_DAYS || averages.includes(days)}>
-            Añadir
+            {t("Añadir", "Add")}
           </button>
         </form>
       </div>

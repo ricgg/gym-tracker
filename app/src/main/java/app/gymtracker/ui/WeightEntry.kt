@@ -51,28 +51,28 @@ fun WeightEntry(modifier: Modifier = Modifier, typing: Boolean = false, onSaved:
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ day = day.minusDays(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Día anterior") }
+            IconButton({ day = day.minusDays(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, t("Día anterior", "Previous day")) }
             Text(
-                when (day) { today -> "Hoy"; today.minusDays(1) -> "Ayer"; else -> DateTimeFormatter.ofPattern("EEE d MMM", SPANISH).format(day) },
+                when (day) { today -> t("Hoy", "Today"); today.minusDays(1) -> t("Ayer", "Yesterday"); else -> DateTimeFormatter.ofPattern("EEE d MMM", Lang.locale).format(day) },
                 Modifier.width(120.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold,
             )
-            IconButton({ day = day.plusDays(1) }, enabled = day < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Día siguiente") }
+            IconButton({ day = day.plusDays(1) }, enabled = day < today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, t("Día siguiente", "Next day")) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton({ step(-.1) }, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Remove, "100 gramos menos") }
+            FilledTonalIconButton({ step(-.1) }, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Remove, t("100 gramos menos", "100 grams less")) }
             OutlinedTextField(
                 field, { field = it }, Modifier.padding(horizontal = 12.dp).weight(1f).focusRequester(requester)
                     .onFocusChanged { if (it.isFocused) field = field.copy(selection = TextRange(0, field.text.length)) },
                 singleLine = true, suffix = { Text("kg") }, textStyle = LocalTextStyle.current.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { save() },
             )
-            FilledTonalIconButton({ step(.1) }, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Add, "100 gramos más") }
+            FilledTonalIconButton({ step(.1) }, Modifier.size(52.dp), shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Add, t("100 gramos más", "100 grams more")) }
         }
         Spacer(Modifier.height(12.dp))
         val same = saved != null && saved.value == value
         Button({ save() }, Modifier.fillMaxWidth().height(50.dp), enabled = value != null && !same, shape = MaterialTheme.shapes.small) {
             if (same) Icon(Icons.Default.Check, null, Modifier.padding(end = 8.dp))
-            Text(if (same) "GUARDADO" else if (saved != null) "CAMBIAR" else "GUARDAR", letterSpacing = 1.sp)
+            Text(if (same) t("GUARDADO", "SAVED") else if (saved != null) t("CAMBIAR", "CHANGE") else t("GUARDAR", "SAVE"), letterSpacing = 1.sp)
         }
     }
 }

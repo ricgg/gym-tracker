@@ -56,8 +56,10 @@ fun metricValue(metric: Metric, exercise: Exercise, entry: ExerciseEntry, bodywe
     }
 }
 
-enum class RecordType(val label: String) {
-    ONE_RM("1RM"), VOLUME("Vol."), WEIGHT("Peso"), REPS("Reps"), DISTANCE("Dist."), DURATION("Tiempo"), SPEED("Vel.")
+enum class RecordType(private val es: String, private val en: String) {
+    ONE_RM("1RM", "1RM"), VOLUME("Vol.", "Vol."), WEIGHT("Peso", "Weight"), REPS("Reps", "Reps"), DISTANCE("Dist.", "Dist."), DURATION("Tiempo", "Time"), SPEED("Vel.", "Speed");
+
+    val label: String get() = t(es, en)
 }
 
 /** A set's figure for each record its exercise can hold. */
@@ -117,6 +119,11 @@ fun previousSet(sets: List<SetEntry>, index: Int, previous: ExerciseEntry?): Set
     return previous?.sets?.filter { it.done && (it.type == SetType.WARMUP) == warmup }?.getOrNull(nth)
 }
 
+/** What an empty set suggests: the same set last time or, for one more than then, the values of the set above. */
+fun suggestedSet(sets: List<SetEntry>, index: Int, previous: ExerciseEntry?): SetEntry? =
+    previousSet(sets, index, previous) ?: (index - 1 downTo 0).firstOrNull { (sets[it].type == SetType.WARMUP) == (sets[index].type == SetType.WARMUP) }
+        ?.let { sets[it].filledFrom(suggestedSet(sets, it, previous)) }
+
 private val WARMUP_STEPS = listOf(0.4 to 10, 0.6 to 5, 0.8 to 3)
 
 /** Warm-ups building up to a working weight, rounded to 2.5 kg and never under the empty bar. */
@@ -141,14 +148,16 @@ fun platesFor(total: Double, bar: Double, available: Collection<Double>): Plates
     return Plates(used, (side * 2).let { if (it < 1e-6) 0.0 else it })
 }
 
-enum class ExerciseChart(val label: String, val unit: String) {
-    ONE_RM("1RM estimado", "kg"),
-    MAX_WEIGHT("Peso máximo", "kg"),
-    VOLUME("Volumen por sesión", "kg"),
-    REPS("Repeticiones por sesión", "reps"),
-    DISTANCE("Distancia por sesión", "km"),
-    DURATION("Tiempo por sesión", "min"),
-    SPEED("Velocidad máxima", "km/h"),
+enum class ExerciseChart(private val es: String, private val en: String, val unit: String) {
+    ONE_RM("1RM estimado", "Estimated 1RM", "kg"),
+    MAX_WEIGHT("Peso máximo", "Heaviest weight", "kg"),
+    VOLUME("Volumen por sesión", "Volume per workout", "kg"),
+    REPS("Repeticiones por sesión", "Reps per workout", "reps"),
+    DISTANCE("Distancia por sesión", "Distance per workout", "km"),
+    DURATION("Tiempo por sesión", "Time per workout", "min"),
+    SPEED("Velocidad máxima", "Top speed", "km/h");
+
+    val label: String get() = t(es, en)
 }
 
 fun chartsFor(category: Category): List<ExerciseChart> = when {
@@ -202,7 +211,7 @@ fun setsPerBodyPart(history: List<Workout>, exercises: Map<Long, Exercise>, sinc
 
 fun formatNumber(value: Double, decimals: Int = 2): String {
     val text = String.format(java.util.Locale.ROOT, "%.${decimals}f", value).trimEnd('0').trimEnd('.')
-    return (if (text == "-0" || text.isEmpty()) "0" else text).replace('.', ',')
+    return (if (text == "-0" || text.isEmpty()) "0" else text).replace('.', if (Lang.english) '.' else ',')
 }
 
 fun formatClock(seconds: Long): String {

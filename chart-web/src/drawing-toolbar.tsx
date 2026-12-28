@@ -2,24 +2,25 @@ import { Copy, Lock, LockOpen, Trash } from "lucide-react";
 import { useState } from "react";
 
 import { DRAWING_COLOR_TOKEN, DRAWING_COLORS } from "@/lib/chart-drawings/palette";
+import { t } from "@/lib/lang";
 import type { ChartDrawing, DrawingColor, DrawingLineStyle } from "@/lib/chart-drawings/types";
 
 type Panel = "color" | "line" | "width";
 
-const LINE_STYLES: [DrawingLineStyle, string, string | undefined][] = [
-  ["solid", "Línea continua", undefined],
-  ["dashed", "Línea discontinua", "5 3"],
-  ["dotted", "Línea punteada", "1 3"],
+const LINE_STYLES: [DrawingLineStyle, () => string, string | undefined][] = [
+  ["solid", () => t("Línea continua", "Solid line"), undefined],
+  ["dashed", () => t("Línea discontinua", "Dashed line"), "5 3"],
+  ["dotted", () => t("Línea punteada", "Dotted line"), "1 3"],
 ];
 const WIDTHS = [1, 2, 3, 4] as const;
-const COLOR_NAME: Record<DrawingColor, string> = {
-  blue: "Azul",
-  light_blue: "Azul claro",
-  purple: "Morado",
-  green: "Verde",
-  red: "Rojo",
-  amber: "Ámbar",
-  white: "Blanco",
+const COLOR_NAME: Record<DrawingColor, () => string> = {
+  blue: () => t("Azul", "Blue"),
+  light_blue: () => t("Azul claro", "Light blue"),
+  purple: () => t("Morado", "Purple"),
+  green: () => t("Verde", "Green"),
+  red: () => t("Rojo", "Red"),
+  amber: () => t("Ámbar", "Amber"),
+  white: () => t("Blanco", "White"),
 };
 
 const Line = ({ dash, width }: { dash?: string; width: number }) => (
@@ -50,36 +51,36 @@ export function DrawingToolbar({ drawing, onChange, onDuplicate, onDelete }: Pro
   const dash = LINE_STYLES.find(([id]) => id === style.line_style)?.[2];
 
   return (
-    <div className="toolbar" role="toolbar" aria-label="Dibujo">
+    <div className="toolbar" role="toolbar" aria-label={t("Dibujo", "Drawing")}>
       <div>
         <button aria-label="Color" aria-expanded={panel === "color"} onClick={() => toggle("color")}>
           <Swatch color={style.color} />
         </button>
-        <button aria-label="Estilo de línea" aria-expanded={panel === "line"} onClick={() => toggle("line")}>
+        <button aria-label={t("Estilo de línea", "Line style")} aria-expanded={panel === "line"} onClick={() => toggle("line")}>
           <Line dash={dash} width={1.5} />
         </button>
-        <button aria-label="Grosor" aria-expanded={panel === "width"} onClick={() => toggle("width")}>
+        <button aria-label={t("Grosor", "Thickness")} aria-expanded={panel === "width"} onClick={() => toggle("width")}>
           <Line width={style.width} />
         </button>
         <i />
         <button
-          aria-label={drawing.locked ? "Desbloquear" : "Bloquear"}
+          aria-label={drawing.locked ? t("Desbloquear", "Unlock") : t("Bloquear", "Lock")}
           aria-pressed={drawing.locked}
           onClick={() => onChange({ ...drawing, locked: !drawing.locked })}
         >
           {drawing.locked ? <Lock size={20} /> : <LockOpen size={20} />}
         </button>
-        <button aria-label="Duplicar" onClick={onDuplicate}>
+        <button aria-label={t("Duplicar", "Duplicate")} onClick={onDuplicate}>
           <Copy size={20} />
         </button>
-        <button aria-label="Eliminar" className="danger" onClick={onDelete}>
+        <button aria-label={t("Eliminar", "Delete")} className="danger" onClick={onDelete}>
           <Trash size={20} />
         </button>
       </div>
       {panel === "color" && (
         <div>
           {DRAWING_COLORS.map((color) => (
-            <button key={color} aria-label={COLOR_NAME[color]} aria-pressed={style.color === color} onClick={() => setStyle({ color })}>
+            <button key={color} aria-label={COLOR_NAME[color]()} aria-pressed={style.color === color} onClick={() => setStyle({ color })}>
               <Swatch color={color} />
             </button>
           ))}
@@ -88,7 +89,7 @@ export function DrawingToolbar({ drawing, onChange, onDuplicate, onDelete }: Pro
       {panel === "line" && (
         <div>
           {LINE_STYLES.map(([id, name, sample]) => (
-            <button key={id} aria-label={name} aria-pressed={style.line_style === id} onClick={() => setStyle({ line_style: id })}>
+            <button key={id} aria-label={name()} aria-pressed={style.line_style === id} onClick={() => setStyle({ line_style: id })}>
               <Line dash={sample} width={1.5} />
             </button>
           ))}
