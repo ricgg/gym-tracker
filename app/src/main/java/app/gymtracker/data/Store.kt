@@ -92,6 +92,8 @@ data class Backup(
     val prefs: Prefs,
 )
 
+private const val FIRST_CUSTOM_ID = 10_000L
+
 /** Goes up when `Seed.kt` gains something that installed apps should get too: see `addNewExamples`. */
 private const val SEED_VERSION = 3
 
@@ -186,7 +188,12 @@ class Store(context: Context, private val scope: CoroutineScope) {
 
     /** Returns the row's id. */
     suspend fun save(workout: Workout): Long = dao.put(row(workout)).let { if (workout.id != 0L) workout.id else it }
-    suspend fun save(exercise: Exercise): Long = dao.put(row(exercise)).let { if (exercise.id != 0L) exercise.id else it }
+    suspend fun save(exercise: Exercise): Long {
+        // The user's own start far from the catalogue, which can then grow without meeting them.
+        val id = if (exercise.id != 0L) exercise.id else maxOf(FIRST_CUSTOM_ID, (exercises.value.keys.maxOrNull() ?: 0) + 1)
+        dao.put(row(exercise.copy(id = id)))
+        return id
+    }
     suspend fun save(folder: Folder) { dao.put(FolderRow(folder.id, folder.name)) }
     suspend fun save(reading: Reading) { dao.put(ReadingRow(reading.id, reading.measure.name, reading.value, reading.at)) }
     suspend fun latestWeight(): Reading? = dao.weights().firstOrNull()?.let(::reading)

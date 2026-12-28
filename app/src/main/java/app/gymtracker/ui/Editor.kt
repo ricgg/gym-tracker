@@ -212,6 +212,7 @@ private fun EntryCard(
 
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).drawBehind { if (stripe != null) drawRect(stripe, size = Size(5.dp.toPx(), size.height)) }.padding(start = if (stripe != null) 5.dp else 0.dp)) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ExerciseIcon(exercise, 42.dp, Modifier.padding(end = 10.dp).clickable(onClick = onOpen))
             Text(exercise.name, Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             if (ticks) Box {
                 val metric = entry.metric

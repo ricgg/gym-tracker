@@ -251,4 +251,10 @@ class EditTest {
         assertEquals(110.0, suggestedSet(listOf(SetEntry(1, weight = 110.0), SetEntry(2)), 1, null)!!.weight!!, 0.0)
         assertNull(suggestedSet(now, 0, null))
     }
+
+    @Test fun `every catalogue exercise has its drawing`() {
+        val icons = app.gymtracker.ui.parseIcons(java.io.File("src/main/assets/exercise-icons.txt").readText())
+        assertEquals(app.gymtracker.data.seedExercises.size, icons.size)
+        assertTrue(icons.all { icon -> icon.any { it.color == 'b' } && icon.any { it.color == 'm' } && icon.all { s -> s.points.isNotEmpty() && s.points.all { (x, y) -> x in 0f..100f && y in 0f..100f } } })
+    }
 }

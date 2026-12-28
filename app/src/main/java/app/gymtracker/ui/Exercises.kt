@@ -61,8 +61,8 @@ private fun ExerciseList(chosen: Set<Long>, modifier: Modifier, onClick: (Exerci
                     Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background).clickable { onClick(exercise) }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (selected) Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Icon(Icons.Default.Check, t("Elegido", "Chosen"), tint = MaterialTheme.colorScheme.onPrimary) }
-                    else BadgeIcon(badgeOf(exercise.bodyPart), HIGHLIGHT, 44.dp)
+                    if (selected) Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Icon(Icons.Default.Check, t("Elegido", "Chosen"), tint = MaterialTheme.colorScheme.onPrimary) }
+                    else ExerciseIcon(exercise, 48.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(exercise.name)
@@ -168,6 +168,7 @@ fun ExerciseDetailScreen(id: Long) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 when (tab) {
                     0 -> item {
+                        Box(Modifier.fillMaxWidth().padding(bottom = 14.dp), contentAlignment = Alignment.Center) { ExerciseIcon(exercise, 190.dp) }
                         Panel { Text(exercise.instructions.ifEmpty { t("Sin instrucciones. Puedes añadirlas desde Editar.", "No instructions. You can add them from Edit.") }, lineHeight = 24.sp) }
                         listOf(t("Músculo", "Muscle") to exercise.bodyPart.label, t("Tipo", "Type") to exercise.category.label, t("Descanso", "Rest") to restText(exercise.restSec), t("Veces hecho", "Times done") to "${sessions.size}").forEach { (label, value) ->
                             Row(Modifier.fillMaxWidth().padding(top = 14.dp)) { Muted(label, Modifier.weight(1f)); Text(value) }

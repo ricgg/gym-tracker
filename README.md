@@ -39,6 +39,7 @@ Los ficheros de `src/lib/chart-drawings/`, `src/hooks/` y `drawings-primitive.ts
 - **El descanso acaba con una alarma exacta**, no con un servicio: suena con la pantalla apagada y la app cerrada.
 - **El peso de una mancuerna cuenta doble** en el volumen, como en Strong. Se cambia en las preferencias del ejercicio.
 - **Los ejercicios del catálogo se identifican por su línea** en `Seed.kt`: los nuevos van al final, también en `SeedEnglish.kt`. Para que lleguen a las apps ya instaladas hay que subir `SEED_VERSION` en `Store.kt`.
+- **Los iconos de los ejercicios se dibujan con `python tools/exercise_icons.py [hoja.html]`**, uno por línea del catálogo; la hoja los enseña todos. Un ejercicio creado por el usuario lleva el de su músculo.
 - **Español e inglés van juntos donde se usa cada texto**: `t("Guardar", "Save")`. Así ninguno se puede olvidar.
 - **La racha cuenta días seguidos.** Un día sin entrenar la pone a cero; el de hoy no la rompe hasta que acaba.
 - **Un peso por día:** guardar otro el mismo día corrige el anterior.
