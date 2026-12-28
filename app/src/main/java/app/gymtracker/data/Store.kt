@@ -98,7 +98,7 @@ data class Backup(
 private const val FIRST_CUSTOM_ID = 10_000L
 
 /** Goes up when `Seed.kt` gains something that installed apps should get too: see `addNewExamples`. */
-private const val SEED_VERSION = 3
+private const val SEED_VERSION = 4
 
 val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 

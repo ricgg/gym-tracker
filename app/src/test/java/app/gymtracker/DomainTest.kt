@@ -230,7 +230,7 @@ class EditTest {
             assertTrue(pairs.all { (es, en) -> es.instructions != en.instructions })
             assertEquals("Stairmaster", pairs.single { it.first.name.startsWith("Stairmaster") }.second.name)
             assertEquals("Dead Hang", pairs.single { it.first.name == "Colgarse de la barra" }.second.name)
-            assertEquals("Distance Run", pairs.last().second.name)
+            assertEquals("Distance Run", pairs.single { it.first.name == "Correr con distancia" }.second.name)
             assertEquals("22.5", formatNumber(22.5))
             assertEquals("Push", app.gymtracker.data.localizedExample("Empuje"))
             Lang.english = false

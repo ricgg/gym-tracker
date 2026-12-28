@@ -119,6 +119,7 @@ Jump Rope|Low jumps and loose wrists.
 Swimming|Log the total distance.
 Warm-up|About 10 easy minutes on the treadmill, bike or elliptical before the weights.
 Distance Run|Log the kilometres and the time.
+Crunch putero|Lying on the machine, legs held and arms back on the handles. Squeeze your abs until knees and elbows meet, and return slowly.
 """
 
 internal val EXAMPLES_ENGLISH = mapOf(
