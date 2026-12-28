@@ -226,6 +226,9 @@ class Store(context: Context, private val scope: CoroutineScope) {
         for (w in import.workouts) save(w.copy(exercises = w.exercises.map { it.copy(exerciseId = ids[it.exerciseId] ?: it.exerciseId) }))
     }
 
+    /** Adds everything or nothing. */
+    suspend fun addReadings(all: List<Reading>) = db.withTransaction { all.forEach { save(it) } }
+
     /** Takes the imported sessions out again; exercises and notes stay. */
     suspend fun removeStrong() = db.withTransaction { history.value.filter { it.source == FROM_STRONG }.forEach { dao.deleteWorkout(it.id) } }
 

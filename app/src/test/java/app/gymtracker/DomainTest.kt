@@ -330,4 +330,13 @@ class StrongImportTest {
         val every = allRecordsBroken(history, all)
         for (w in history) assertEquals(recordsBroken(w, history, all).mapValues { it.value.toSet() }, every.getValue(w.id).mapValues { it.value.toSet() })
     }
+
+    @Test fun `weights come in one a day and never over one already here`() {
+        val here = listOf(Reading(1, Measure.WEIGHT, 70.0, at(2, 20)), Reading(2, Measure.WAIST, 80.0, at(1)))
+        val (new, kept) = readWeights("Date,Weight (kg)\n2026-12-03,72.45\n2026-12-01,\"72,5\"\n2026-12-02,99\nnada,5\n", here, MADRID)
+        assertEquals(listOf(LocalDate.of(2026, 12, 1) to 72.5, LocalDate.of(2026, 12, 3) to 72.45), new.map { dayOf(it.at, MADRID) to it.value })
+        assertEquals(1, kept)
+        assertEquals(45.36, readWeights("fecha;peso (lb)\n1/12/2026;100", emptyList(), MADRID).readings.single().value, 1e-9)
+        assertThrows(IllegalArgumentException::class.java) { readWeights("a,b\n1,2", emptyList(), MADRID) }
+    }
 }

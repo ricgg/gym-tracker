@@ -371,6 +371,19 @@ fun SettingsScreen() {
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importing = it }
     var strong by remember { mutableStateOf<StrongImport?>(null) }
     val history by app.store.history.collectAsStateWithLifecycle()
+    var weights by remember { mutableStateOf<WeightImport?>(null) }
+    val pickWeights = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val read = runCatching {
+                withContext(Dispatchers.IO) { readWeights(context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }, app.store.readings.value) }
+            }.getOrNull()
+            when {
+                read == null -> message = t("Ese archivo no tiene una columna de fecha y otra de peso.", "That file doesn't have a date column and a weight column.")
+                read.readings.isEmpty() -> message = t("Ya tienes un peso en todos los días de ese archivo.", "You already have a weight on every day in that file.")
+                else -> weights = read
+            }
+        }
+    }
     val pickStrong = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val read = runCatching {
@@ -414,6 +427,7 @@ fun SettingsScreen() {
             Option(t("Guardar copia", "Save backup"), t("Un archivo con todo, para otro móvil o por si acaso", "One file with everything, for another phone or just in case")) { export.launch("gym-tracker-${LocalDate.now()}.json") }
             Option(t("Restaurar copia", "Restore backup"), t("Sustituye todo lo que hay en la app", "Replaces everything in the app")) { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
             Option(t("Importar de Strong", "Import from Strong"), t("El archivo CSV que exporta Strong. Se añade a lo que ya tienes", "The CSV file Strong exports. It adds to what you have")) { pickStrong.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }
+            Option(t("Importar pesos", "Import weights"), t("Un archivo CSV con una columna de fecha y otra de peso", "A CSV file with a date column and a weight column")) { pickWeights.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }
             val imported = history.count { it.source == FROM_STRONG }
             if (imported > 0) Option(t("Quitar lo importado de Strong", "Remove what came from Strong"), t("$imported entrenamientos", "$imported workouts")) { dialog = "unstrong" }
             Section(t("Acerca de", "About"))
@@ -433,6 +447,19 @@ fun SettingsScreen() {
         })
     }
     message?.let { text -> AlertDialog({ message = null }, { TextButton({ message = null }) { Text(t("Vale", "OK")) } }, text = { Text(text) }) }
+    weights?.let { found ->
+        val from = millisText(found.readings.first().at, "d MMM yyyy")
+        val to = millisText(found.readings.last().at, "d MMM yyyy")
+        Confirm(
+            t("¿Importar ${found.readings.size} pesos?", "Import ${found.readings.size} weights?"),
+            t("Del $from al $to.", "From $from to $to.") + (if (found.alreadyHere > 0) t(" En ${found.alreadyHere} días ya tenías un peso y se queda el tuyo.", " ${found.alreadyHere} days already had a weight, which stays.") else ""),
+            t("Importar", "Import"), onDismiss = { weights = null },
+        ) {
+            scope.launch {
+                message = runCatching { app.store.addReadings(found.readings) }.fold({ t("Importados ${found.readings.size} pesos.", "Imported ${found.readings.size} weights.") }, { t("No se ha podido importar. No se ha cambiado nada.", "The import failed. Nothing was changed.") })
+            }
+        }
+    }
     strong?.let { found ->
         fun day(at: Long) = millisText(at, "d MMM yyyy")
         val new = found.newExercises.size
