@@ -266,4 +266,15 @@ class EditTest {
         val night = listOf(StartWindow(HomeTab.HISTORY, 22 * 60, 2 * 60))
         assertEquals(listOf(HomeTab.HISTORY, HomeTab.HISTORY, HomeTab.PROFILE), listOf(at(23, 0, night), at(1, 0, night), at(2, 0, night)))
     }
+
+    @Test fun `every catalogue exercise moves, and never past its square`() {
+        val motions = java.io.File("src/main/assets/exercise-motion.txt").readText().trim().lines().map { app.gymtracker.ui.parseMotion(it) }
+        assertEquals(app.gymtracker.data.seedExercises.size, motions.size)
+        for (motion in motions) {
+            val (left, top, side) = motion.box
+            assertTrue(side in 50f..150f && motion.frames.size > 7 && motion.periodMs in 500..5000)
+            assertTrue(listOf(0L, 333L, 1300L, 4999L).all { ms -> motion.at(ms).all { s -> s.points.all { (x, y) -> x in left..left + side && y in top..top + side } } })
+            assertTrue(motion.at(0).map { it.points } != motion.at(motion.periodMs / 2L).map { it.points } || motion.turns)
+        }
+    }
 }

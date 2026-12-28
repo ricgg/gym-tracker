@@ -121,7 +121,7 @@ Saltar a la comba|CARDIO|DURATION|Saltos bajos y muñecas sueltas.
 Natación|CARDIO|CARDIO|Apunta la distancia total.
 Calentamiento|CARDIO|TIME_SPEED|Unos 10 minutos suaves en la cinta, la bici o la elíptica antes de las pesas.
 Correr con distancia|CARDIO|CARDIO|Apunta los kilómetros y el tiempo.
-Crunch putero|CORE|MACHINE|Tumbado en la máquina, con las piernas sujetas y agarrado con los brazos atrás. Contrae el abdomen hasta juntar rodillas y codos, y vuelve despacio.
+Crunch putero|CORE|MACHINE|Tumbado en la máquina, con las piernas sujetas y agarrado con los brazos atrás. La espalda se queda recta y apoyada: lleva hacia delante la cabeza, la parte alta del pecho y los brazos hasta juntar codos y rodillas, y vuelve despacio.
 """
 
 private val TEN_MINUTES = setOf("Correr", "Cinta de correr", "Calentamiento", "Stairmaster (subir escaleras)")

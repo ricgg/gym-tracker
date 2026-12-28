@@ -168,7 +168,7 @@ fun ExerciseDetailScreen(id: Long) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 when (tab) {
                     0 -> item {
-                        Box(Modifier.fillMaxWidth().padding(bottom = 14.dp), contentAlignment = Alignment.Center) { ExerciseIcon(exercise, 190.dp) }
+                        Box(Modifier.fillMaxWidth().padding(bottom = 14.dp), contentAlignment = Alignment.Center) { ExerciseMotion(exercise, 230.dp) }
                         Panel { Text(exercise.instructions.ifEmpty { t("Sin instrucciones. Puedes añadirlas desde Editar.", "No instructions. You can add them from Edit.") }, lineHeight = 24.sp) }
                         listOf(t("Músculo", "Muscle") to exercise.bodyPart.label, t("Tipo", "Type") to exercise.category.label, t("Descanso", "Rest") to restText(exercise.restSec), t("Veces hecho", "Times done") to "${sessions.size}").forEach { (label, value) ->
                             Row(Modifier.fillMaxWidth().padding(top = 14.dp)) { Muted(label, Modifier.weight(1f)); Text(value) }
