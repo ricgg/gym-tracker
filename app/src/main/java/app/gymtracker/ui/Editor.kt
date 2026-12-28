@@ -1,9 +1,8 @@
 package app.gymtracker.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -17,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -267,23 +267,27 @@ private fun EntryCard(
             fields.forEach { Column1(if (it == Field.WEIGHT) weightTitle(exercise.category) else it.title, Modifier.weight(1f)) }
             if (ticks) Icon(Icons.Default.Check, null, Modifier.width(48.dp).size(18.dp))
         }
+        // The sets the card opened with are simply there; one added later unfolds.
+        val initial = remember { entry.sets.map { it.uid }.toSet() }
         entry.sets.forEachIndexed { index, set ->
             key(set.uid) {
-                SetRow(
-                    set, number = entry.sets.take(index + 1).count { it.type != SetType.WARMUP }, exercise, previousSet(entry.sets, index, previous), suggestedSet(entry.sets, index, previous), fields, ticks,
-                    focusedField = focus?.takeIf { it.setUid == set.uid }?.field, typed, confirmDelete,
-                    onType = { type -> onUpdate(latest.editSet(set.uid) { it.copy(type = type, restSec = if (type == SetType.DROP) null else it.restSec) }) },
-                    onUsePrevious = { p -> onUpdate(latest.editSet(set.uid) { it.copy(weight = p.weight, reps = p.reps, seconds = p.seconds, km = p.km, kmh = p.kmh) }) },
-                    onFocus = { onFocus(set, it) },
-                    onTick = { onTick(set, suggestedSet(entry.sets, index, previous)) },
-                    onNoRest = { onUpdate(latest.editSet(set.uid) { it.copy(restSec = null) }) },
-                    onDelete = { onUpdate(latest.removeSet(set.uid)); if (rest?.setUid == set.uid) app.rest.stop() },
-                )
-                if (workout.kind == Kind.ACTIVE && !set.done && Field.TIME in fields) {
-                    val suggested = suggestedSet(entry.sets, index, previous)
-                    RunLine(set, set.seconds ?: suggested?.seconds) { onRun(set, suggested) }
+                FoldingSet(startsOpen = set.uid in initial, onGone = { onUpdate(latest.removeSet(set.uid)); if (rest?.setUid == set.uid) app.rest.stop() }) { leave ->
+                    SetRow(
+                        set, number = entry.sets.take(index + 1).count { it.type != SetType.WARMUP }, exercise, previousSet(entry.sets, index, previous), suggestedSet(entry.sets, index, previous), fields, ticks,
+                        focusedField = focus?.takeIf { it.setUid == set.uid }?.field, typed, confirmDelete,
+                        onType = { type -> onUpdate(latest.editSet(set.uid) { it.copy(type = type, restSec = if (type == SetType.DROP) null else it.restSec) }) },
+                        onUsePrevious = { p -> onUpdate(latest.editSet(set.uid) { it.copy(weight = p.weight, reps = p.reps, seconds = p.seconds, km = p.km, kmh = p.kmh) }) },
+                        onFocus = { onFocus(set, it) },
+                        onTick = { onTick(set, suggestedSet(entry.sets, index, previous)) },
+                        onNoRest = { onUpdate(latest.editSet(set.uid) { it.copy(restSec = null) }) },
+                        onDelete = leave,
+                    )
+                    if (workout.kind == Kind.ACTIVE && !set.done && Field.TIME in fields) {
+                        val suggested = suggestedSet(entry.sets, index, previous)
+                        RunLine(set, set.seconds ?: suggested?.seconds) { onRun(set, suggested) }
+                    }
+                    RestLine(set, rest?.takeIf { it.setUid == set.uid && !it.work }, onRest) { seconds -> onUpdate(latest.editSet(set.uid) { it.copy(restSec = seconds.takeIf { s -> s > 0 }) }) }
                 }
-                RestLine(set, rest?.takeIf { it.setUid == set.uid && !it.work }, onRest) { seconds -> onUpdate(latest.editSet(set.uid) { it.copy(restSec = seconds.takeIf { s -> s > 0 }) }) }
             }
         }
         val nextRest = entry.sets.lastOrNull { it.type != SetType.WARMUP }?.let { it.restSec ?: 0 } ?: exercise.restSec
@@ -324,6 +328,19 @@ private fun NoteLine(text: String, sticky: Boolean, onClick: () -> Unit) = Row(
     Text(text, fontSize = 14.sp)
 }
 
+/** A set with its timers: it unfolds when added and, once `leave` is called, slides out and closes its gap before it is removed. */
+@Composable
+private fun FoldingSet(startsOpen: Boolean, onGone: () -> Unit, content: @Composable (leave: () -> Unit) -> Unit) {
+    val state = remember { MutableTransitionState(startsOpen).apply { targetState = true } }
+    val gone by rememberUpdatedState(onGone)
+    LaunchedEffect(state.isIdle, state.currentState) { if (state.isIdle && !state.currentState && !state.targetState) gone() }
+    AnimatedVisibility(
+        state,
+        enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+        exit = slideOutHorizontally(tween(220)) { -it } + shrinkVertically(tween(280, delayMillis = 120, easing = FastOutSlowInEasing)) + fadeOut(tween(200, delayMillis = 60)),
+    ) { Column { content { state.targetState = false } } }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SetRow(
@@ -333,13 +350,26 @@ private fun SetRow(
     var menu by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf<SetType?>(null) }
     var confirming by remember { mutableStateOf(false) }
-    val remove = rememberUpdatedState { if (confirmDelete) confirming = true else onDelete() }
+    val haptics = LocalHapticFeedback.current
+    val asks by rememberUpdatedState(confirmDelete)
+    val remove = { if (confirmDelete) confirming = true else onDelete() }
     val swipe = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value -> if (value == SwipeToDismissBoxValue.EndToStart) { remove.value(); !confirmDelete } else false },
-        positionalThreshold = { it * .45f },
+        // The gap starts closing as the row is let go, while it still slides out: one movement, not two.
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) { if (asks) confirming = true else onDelete() }
+            value != SwipeToDismissBoxValue.EndToStart || !asks
+        },
+        positionalThreshold = { it * .4f },
     )
+    // Far enough to delete on release: the row says so with a tick and a bigger bin.
+    val armed = swipe.targetValue == SwipeToDismissBoxValue.EndToStart
+    LaunchedEffect(armed) { if (armed) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val bin by animateFloatAsState(if (armed) 1.25f else .85f, spring(dampingRatio = .45f), label = "bin")
     SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, backgroundContent = {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) { Text(t("Eliminar", "Delete"), color = Color.White) }
+        // Only under a row being dragged, or it would flash as the row folds away.
+        if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
+            Icon(Icons.Default.Delete, t("Eliminar", "Delete"), Modifier.scale(bin), tint = Color.White)
+        }
     }) {
         Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).background(if (set.done && ticks) Green.copy(alpha = .13f) else Color.Transparent).padding(horizontal = 8.dp, vertical = 5.dp),
@@ -364,7 +394,7 @@ private fun SetRow(
                         )
                     }
                     if (set.restSec != null) MenuItem(t("Quitar descanso", "Remove rest"), Icons.Default.TimerOff) { menu = false; onNoRest() }
-                    MenuItem(t("Eliminar serie", "Delete set"), Icons.Default.Close, danger = true) { menu = false; remove.value() }
+                    MenuItem(t("Eliminar serie", "Delete set"), Icons.Default.Close, danger = true) { menu = false; remove() }
                 }
             }
             Text(
