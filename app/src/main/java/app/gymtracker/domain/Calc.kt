@@ -30,6 +30,9 @@ fun repLoad(exercise: Exercise, set: SetEntry, bodyweight: Double?): Double {
 fun setVolume(exercise: Exercise, set: SetEntry, bodyweight: Double?): Double =
     if (exercise.category.fields != Fields.WEIGHT_REPS) 0.0 else repLoad(exercise, set, bodyweight) * (set.reps ?: 0)
 
+/** Kilometres: typed, or worked out from the speed. */
+val SetEntry.distance: Double get() = km ?: ((kmh ?: 0.0) * (seconds ?: 0) / 3600)
+
 /** Done and not a warm-up: what volume, records and charts count. */
 val SetEntry.counts: Boolean get() = done && type != SetType.WARMUP
 
@@ -54,7 +57,7 @@ fun metricValue(metric: Metric, exercise: Exercise, entry: ExerciseEntry, bodywe
 }
 
 enum class RecordType(val label: String) {
-    ONE_RM("1RM"), VOLUME("Vol."), WEIGHT("Peso"), REPS("Reps"), DISTANCE("Dist."), DURATION("Tiempo")
+    ONE_RM("1RM"), VOLUME("Vol."), WEIGHT("Peso"), REPS("Reps"), DISTANCE("Dist."), DURATION("Tiempo"), SPEED("Vel.")
 }
 
 /** A set's figure for each record its exercise can hold. */
@@ -68,6 +71,7 @@ fun recordFigures(exercise: Exercise, set: SetEntry, bodyweight: Double?): Map<R
         )
         Fields.REPS -> mapOf(RecordType.REPS to (set.reps ?: 0).toDouble())
         Fields.DISTANCE_TIME -> mapOf(RecordType.DISTANCE to (set.km ?: 0.0), RecordType.DURATION to (set.seconds ?: 0).toDouble())
+        Fields.TIME_SPEED -> mapOf(RecordType.DURATION to (set.seconds ?: 0).toDouble(), RecordType.SPEED to (set.kmh ?: 0.0))
         Fields.TIME -> mapOf(RecordType.DURATION to (set.seconds ?: 0).toDouble())
     }
 }
@@ -144,6 +148,7 @@ enum class ExerciseChart(val label: String, val unit: String) {
     REPS("Repeticiones por sesión", "reps"),
     DISTANCE("Distancia por sesión", "km"),
     DURATION("Tiempo por sesión", "min"),
+    SPEED("Velocidad máxima", "km/h"),
 }
 
 fun chartsFor(category: Category): List<ExerciseChart> = when {
@@ -152,6 +157,7 @@ fun chartsFor(category: Category): List<ExerciseChart> = when {
         Fields.WEIGHT_REPS -> listOf(ExerciseChart.ONE_RM, ExerciseChart.MAX_WEIGHT, ExerciseChart.VOLUME, ExerciseChart.REPS)
         Fields.REPS -> listOf(ExerciseChart.REPS)
         Fields.DISTANCE_TIME -> listOf(ExerciseChart.DISTANCE, ExerciseChart.DURATION)
+        Fields.TIME_SPEED -> listOf(ExerciseChart.DURATION, ExerciseChart.SPEED, ExerciseChart.DISTANCE)
         Fields.TIME -> listOf(ExerciseChart.DURATION)
     }
 }
@@ -171,7 +177,8 @@ fun exerciseSeries(chart: ExerciseChart, exercise: Exercise, history: List<Worko
             ExerciseChart.MAX_WEIGHT -> sets.maxOfOrNull { (_, s) -> s.weight ?: 0.0 }
             ExerciseChart.VOLUME -> sets.sumOf { (w, s) -> setVolume(exercise, s, w.bodyweight) }
             ExerciseChart.REPS -> sets.sumOf { (_, s) -> s.reps ?: 0 }.toDouble()
-            ExerciseChart.DISTANCE -> sets.sumOf { (_, s) -> s.km ?: 0.0 }
+            ExerciseChart.DISTANCE -> sets.sumOf { (_, s) -> s.distance }
+            ExerciseChart.SPEED -> sets.maxOfOrNull { (_, s) -> s.kmh ?: 0.0 }
             ExerciseChart.DURATION -> sets.sumOf { (_, s) -> s.seconds ?: 0 } / 60.0
         }
         value?.takeIf { it > 0 }?.let { Point(day.chartTime(), it) }
@@ -213,6 +220,7 @@ fun describeSet(exercise: Exercise, set: SetEntry): String {
         }
         Fields.REPS -> "${set.reps ?: 0} reps"
         Fields.DISTANCE_TIME -> "${formatNumber(set.km ?: 0.0)} km · ${formatClock((set.seconds ?: 0).toLong())}"
+        Fields.TIME_SPEED -> formatClock((set.seconds ?: 0).toLong()) + (set.kmh?.let { " · ${formatNumber(it)} km/h" } ?: "")
         Fields.TIME -> formatClock((set.seconds ?: 0).toLong())
     } + rpe
 }
@@ -223,7 +231,7 @@ fun bestSet(exercise: Exercise, entry: ExerciseEntry): SetEntry? = entry.sets.fi
         Fields.WEIGHT_REPS -> if (exercise.category == Category.ASSISTED_BODYWEIGHT) -(it.weight ?: 0.0) else oneRepMax(it.weight ?: 0.0, it.reps ?: 0)
         Fields.REPS -> (it.reps ?: 0).toDouble()
         Fields.DISTANCE_TIME -> it.km ?: 0.0
-        Fields.TIME -> (it.seconds ?: 0).toDouble()
+        Fields.TIME, Fields.TIME_SPEED -> (it.seconds ?: 0).toDouble()
     }
 }
 

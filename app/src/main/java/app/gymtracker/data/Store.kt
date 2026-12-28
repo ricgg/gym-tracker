@@ -91,7 +91,7 @@ data class Backup(
 )
 
 /** Goes up when `Seed.kt` gains something that installed apps should get too: see `addNewExamples`. */
-private const val SEED_VERSION = 2
+private const val SEED_VERSION = 3
 
 val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
@@ -139,16 +139,23 @@ class Store(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** An app installed before the cardio day and the icons gets them; whatever its user changed stays. */
+    /** Brings an app installed earlier up to the current catalogue and examples; whatever its user changed or used stays. */
     private suspend fun addNewExamples() = db.withTransaction {
-        dao.exercises().first().map { json.decodeFromString<Exercise>(it.body).copy(id = it.id) }
-            .firstOrNull { it.name == "Correr al aire libre" }?.let { old -> dao.put(row(old.copy(name = "Correr", instructions = seedExercises.first { it.name == "Correr" }.instructions))) }
+        val used = (dao.workouts(Kind.DONE.name).first().map(::workout) + listOfNotNull(dao.active()?.let(::workout))).flatMap { w -> w.exercises.map { it.exerciseId } }.toSet()
+        val exercises = dao.exercises().first().map { json.decodeFromString<Exercise>(it.body).copy(id = it.id) }.associateBy { it.id }
+        for (seed in seedExercises) {
+            val old = exercises[seed.id]
+            val stale = old != null && !old.custom && old.id !in used && (old.category != seed.category || old.name in setOf("Correr al aire libre", "Escaladora"))
+            if (old == null || stale) dao.put(row(seed.copy(stickyNote = old?.stickyNote.orEmpty(), archived = old?.archived ?: false)))
+        }
         val folder = dao.folders().first().firstOrNull { it.name == "Ejemplos" } ?: return@withTransaction
-        val existing = dao.workouts(Kind.TEMPLATE.name).first().map(::workout)
+        val existing = dao.workouts(Kind.TEMPLATE.name).first().map(::workout).filter { it.folderId == folder.id }
         for (example in seedTemplates(folder.id)) {
             val old = existing.firstOrNull { it.name == example.name }
-            if (old == null) { if (example.name == "Cardio") dao.put(row(example)) }
-            else if (old.icon == null && old.folderId == folder.id) dao.put(row(old.copy(icon = example.icon, color = example.color)))
+            when {
+                example.name == "Cardio" && (old == null || old.exercises.size == 1) -> dao.put(row(example.copy(id = old?.id ?: 0)))
+                old != null && old.icon == null -> dao.put(row(old.copy(icon = example.icon, color = example.color)))
+            }
         }
     }
 

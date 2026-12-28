@@ -217,12 +217,14 @@ private fun recordTitle(type: RecordType) = when (type) {
     RecordType.WEIGHT -> "Peso máximo"
     RecordType.REPS -> "Más repeticiones"
     RecordType.DISTANCE -> "Mayor distancia"
+    RecordType.SPEED -> "Mayor velocidad"
     RecordType.DURATION -> "Mayor tiempo"
 }
 
 private fun recordValue(record: Record) = when (record.type) {
     RecordType.REPS -> "${record.value.toInt()} reps"
     RecordType.DISTANCE -> "${formatNumber(record.value)} km"
+    RecordType.SPEED -> "${formatNumber(record.value)} km/h"
     RecordType.DURATION -> formatClock(record.value.toLong())
     else -> "${formatNumber(record.value, 1)} kg"
 }

@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
 
 /** The rest running after a set. `pausedLeft` is set while it is paused. */
 @Serializable
-data class Rest(val setUid: Long, val totalMs: Long, val endsAt: Long, val pausedLeft: Long? = null, val next: String = "") {
+data class Rest(val setUid: Long, val totalMs: Long, val endsAt: Long, val pausedLeft: Long? = null, val next: String = "", /** A timed set reaching its goal, not a rest. */ val work: Boolean = false) {
     fun left(now: Long): Long = pausedLeft ?: (endsAt - now)
 }
 
@@ -66,8 +66,8 @@ class RestTimer(private val context: Context) {
         manager.deleteNotificationChannel("rest_over")
     }
 
-    fun start(setUid: Long, seconds: Int, next: String) =
-        set(Rest(setUid, seconds * 1000L, System.currentTimeMillis() + seconds * 1000L, next = next))
+    fun start(setUid: Long, seconds: Int, next: String, work: Boolean = false) =
+        set(Rest(setUid, seconds * 1000L, System.currentTimeMillis() + seconds * 1000L, next = next, work = work))
 
     fun togglePause() = change { rest, now ->
         val left = rest.pausedLeft
@@ -88,7 +88,7 @@ class RestTimer(private val context: Context) {
         set(null)
         vibrate(OVER)
         val builder = NotificationCompat.Builder(context, CHANNEL_REST).setSmallIcon(R.drawable.ic_dumbbell)
-            .setContentTitle("Descanso terminado").setContentText(rest.next.ifEmpty { "A por la siguiente serie" })
+            .setContentTitle(if (rest.work) "¡Tiempo cumplido!" else "Descanso terminado").setContentText(rest.next.ifEmpty { "A por la siguiente serie" })
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(open()).setAutoCancel(true).setTimeoutAfter(60_000)
         post(FINISHED, builder)
@@ -153,9 +153,9 @@ class RestTimer(private val context: Context) {
         if (rest == null) builder.setContentTitle(name).setContentText("Entrenamiento en curso").setUsesChronometer(true).setWhen(startedAt).setShowWhen(true)
         else {
             builder.setContentTitle(rest.next.ifEmpty { name })
-            if (rest.pausedLeft == null) builder.setContentText("Descanso").setUsesChronometer(true).setChronometerCountDown(true).setWhen(rest.endsAt).setShowWhen(true)
+            if (rest.pausedLeft == null) builder.setContentText(if (rest.work) "En marcha" else "Descanso").setUsesChronometer(true).setChronometerCountDown(true).setWhen(rest.endsAt).setShowWhen(true)
             else builder.setContentText("Descanso en pausa · ${formatClock(rest.pausedLeft / 1000)}").setShowWhen(false)
-            builder.addAction(0, if (rest.pausedLeft == null) "Pausa" else "Seguir", intent("pause"))
+            if (!rest.work) builder.addAction(0, if (rest.pausedLeft == null) "Pausa" else "Seguir", intent("pause"))
                 .addAction(0, "Omitir", intent("skip")).addAction(0, "+30 s", intent("more"))
         }
         post(ONGOING, builder)

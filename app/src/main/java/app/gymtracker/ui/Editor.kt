@@ -96,7 +96,9 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
             if (live && rest?.setUid == set.uid) app.rest.stop()
             return
         }
-        val filled = set.filledFrom(before)
+        // Ticking a running set keeps the time it was set to; without one, what the stopwatch says.
+        val filled = (if (set.runningSince != null && set.seconds == null) set.stopped(System.currentTimeMillis()) else set.copy(runningSince = null)).filledFrom(before)
+        if (live && rest?.setUid == set.uid) app.rest.stop()
         if (!filled.isComplete(exercise.category)) {
             fieldsOf(exercise.category).firstOrNull { filled.read(it) == null }?.let { restPad = false; focus = Focus(set.uid, it) }
             return
@@ -115,6 +117,20 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
         }
     }
 
+    /** Starts the set's stopwatch, or stops it and ticks the set with the time it ran. */
+    fun run(entry: ExerciseEntry, set: SetEntry, before: SetEntry?) {
+        val exercise = exercises[entry.exerciseId] ?: return
+        val now = System.currentTimeMillis()
+        if (set.runningSince != null) return tick(entry, set.stopped(now), before)
+        focus = null
+        restPad = false
+        val goal = set.seconds ?: before?.seconds
+        update(latest.copy(exercises = latest.exercises.map { e ->
+            e.copy(sets = e.sets.map { if (it.uid == set.uid) it.copy(runningSince = now, seconds = goal) else it.copy(runningSince = null) })
+        }))
+        if (goal != null) app.rest.start(set.uid, goal, exercise.name, work = true) else app.rest.stop()
+    }
+
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 40.dp)) {
             header()
@@ -125,6 +141,7 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
                     onUpdate = update,
                     onFocus = { set, field -> restPad = false; focus = Focus(set.uid, field) },
                     onTick = { set, previousSet -> tick(entry, set, previousSet) },
+                    onRun = { set, previousSet -> run(entry, set, previousSet) },
                     onRest = { focus = null; restPad = true },
                     onReplace = { picking = Picking.Replace(entry.uid) },
                     onOpen = { nav.go(Screen.ExerciseDetail(exercise.id)); nav.sessionOpen = false },
@@ -166,7 +183,7 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
 @Composable
 private fun EntryCard(
     workout: Workout, entry: ExerciseEntry, exercise: Exercise, previous: ExerciseEntry?, rest: Rest?, focus: Focus?, typed: String?, confirmDelete: Boolean,
-    onUpdate: (Workout) -> Unit, onFocus: (SetEntry, Field) -> Unit, onTick: (SetEntry, SetEntry?) -> Unit, onRest: () -> Unit,
+    onUpdate: (Workout) -> Unit, onFocus: (SetEntry, Field) -> Unit, onTick: (SetEntry, SetEntry?) -> Unit, onRun: (SetEntry, SetEntry?) -> Unit, onRest: () -> Unit,
     onReplace: () -> Unit, onOpen: () -> Unit,
 ) {
     val app = LocalApp.current
@@ -240,13 +257,17 @@ private fun EntryCard(
                     set, number = entry.sets.take(index + 1).count { it.type != SetType.WARMUP }, exercise, previousSet(entry.sets, index, previous), fields, ticks,
                     focusedField = focus?.takeIf { it.setUid == set.uid }?.field, typed, confirmDelete,
                     onType = { type -> onUpdate(latest.editSet(set.uid) { it.copy(type = type, restSec = if (type == SetType.DROP) null else it.restSec) }) },
-                    onUsePrevious = { p -> onUpdate(latest.editSet(set.uid) { it.copy(weight = p.weight, reps = p.reps, seconds = p.seconds, km = p.km) }) },
+                    onUsePrevious = { p -> onUpdate(latest.editSet(set.uid) { it.copy(weight = p.weight, reps = p.reps, seconds = p.seconds, km = p.km, kmh = p.kmh) }) },
                     onFocus = { onFocus(set, it) },
                     onTick = { onTick(set, previousSet(entry.sets, index, previous)) },
                     onNoRest = { onUpdate(latest.editSet(set.uid) { it.copy(restSec = null) }) },
                     onDelete = { onUpdate(latest.removeSet(set.uid)); if (rest?.setUid == set.uid) app.rest.stop() },
                 )
-                RestLine(set, rest?.takeIf { it.setUid == set.uid }, onRest) { seconds -> onUpdate(latest.editSet(set.uid) { it.copy(restSec = seconds.takeIf { s -> s > 0 }) }) }
+                if (workout.kind == Kind.ACTIVE && !set.done && Field.TIME in fields) {
+                    val previousSet = previousSet(entry.sets, index, previous)
+                    RunLine(set, set.seconds ?: previousSet?.seconds) { onRun(set, previousSet) }
+                }
+                RestLine(set, rest?.takeIf { it.setUid == set.uid && !it.work }, onRest) { seconds -> onUpdate(latest.editSet(set.uid) { it.copy(restSec = seconds.takeIf { s -> s > 0 }) }) }
             }
         }
         val nextRest = entry.sets.lastOrNull { it.type != SetType.WARMUP }?.let { it.restSec ?: 0 } ?: exercise.restSec
@@ -362,6 +383,29 @@ private fun SetRow(
     }
     help?.let { type -> AlertDialog({ help = null }, { TextButton({ help = null }) { Text("Entendido") } }, title = { Text(type.label) }, text = { Text(type.help) }) }
     if (confirming) Confirm("¿Eliminar la serie?", null, "Eliminar", danger = true, { confirming = false }, onDelete)
+}
+
+/** Under a timed set: starts it, then shows it running towards its goal, if it has one, until stopped. */
+@Composable
+private fun RunLine(set: SetEntry, goal: Int?, onClick: () -> Unit) {
+    val since = set.runningSince
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier.fillMaxWidth().padding(14.dp, 5.dp).height(46.dp).clip(shape).background(Green.copy(alpha = .16f)).clickable(onClick = onClick), contentAlignment = Alignment.Center,
+    ) {
+        if (since != null) {
+            val ran = (now(200) - since).coerceAtLeast(0)
+            if (goal != null && goal > 0) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth((ran / (goal * 1000f)).coerceIn(0f, 1f)).background(Green.copy(alpha = .45f)))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Stop, null)
+                Text(formatClock(ran / 1000) + (if (goal != null) " / ${formatClock(goal.toLong())}" else ""), Modifier.padding(horizontal = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Parar", fontWeight = FontWeight.Medium)
+            }
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.PlayArrow, null, tint = Green)
+            Text(if (goal == null) "Iniciar cronómetro" else "Iniciar ${formatClock(goal.toLong())}", Modifier.padding(start = 6.dp), fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 /** Under each set: its rest time, or the countdown while it runs. */

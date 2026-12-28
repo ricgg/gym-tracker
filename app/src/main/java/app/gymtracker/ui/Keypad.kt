@@ -18,12 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.gymtracker.domain.*
 
-enum class Field(val title: String, val step: Double) { WEIGHT("KG", 2.5), REPS("REPS", 1.0), KM("KM", 0.1), TIME("TIEMPO", 5.0) }
+enum class Field(val title: String, val step: Double) { WEIGHT("KG", 2.5), REPS("REPS", 1.0), KM("KM", 0.1), TIME("TIEMPO", 5.0), SPEED("KM/H", 0.5) }
 
 fun fieldsOf(category: Category): List<Field> = when (category.fields) {
     Fields.WEIGHT_REPS -> listOf(Field.WEIGHT, Field.REPS)
     Fields.REPS -> listOf(Field.REPS)
     Fields.DISTANCE_TIME -> listOf(Field.KM, Field.TIME)
+    Fields.TIME_SPEED -> listOf(Field.TIME, Field.SPEED)
     Fields.TIME -> listOf(Field.TIME)
 }
 
@@ -32,6 +33,7 @@ fun SetEntry.read(field: Field): Double? = when (field) {
     Field.REPS -> reps?.toDouble()
     Field.KM -> km
     Field.TIME -> seconds?.toDouble()
+    Field.SPEED -> kmh
 }
 
 fun SetEntry.write(field: Field, value: Double?): SetEntry = when (field) {
@@ -39,6 +41,7 @@ fun SetEntry.write(field: Field, value: Double?): SetEntry = when (field) {
     Field.REPS -> copy(reps = value?.toInt())
     Field.KM -> copy(km = value)
     Field.TIME -> copy(seconds = value?.toInt())
+    Field.SPEED -> copy(kmh = value)
 }
 
 fun Field.text(value: Double?): String = when {
@@ -105,7 +108,7 @@ fun Keypad(
             keys.forEach { key ->
                 when (key) {
                     '<' -> Key(onErase) { Icon(Icons.AutoMirrored.Outlined.Backspace, "Borrar", tint = Color.White) }
-                    ',' -> Key({ onKey(',') }) { if (field == Field.WEIGHT || field == Field.KM) White(",") }
+                    ',' -> Key({ onKey(',') }) { if (field == Field.WEIGHT || field == Field.KM || field == Field.SPEED) White(",") }
                     else -> Key({ onKey(key) }) { White(key.toString()) }
                 }
             }
@@ -117,7 +120,7 @@ fun Keypad(
                 }
                 2 -> when {
                     field == Field.WEIGHT && showPlates -> Key(onPlates, color = KeyColor) { White("DISCOS", 13) }
-                    field == Field.WEIGHT || field == Field.KM -> Key({}) {}
+                    field == Field.WEIGHT || field == Field.KM || field == Field.SPEED -> Key({}) {}
                     else -> Key({ pickingRpe = true }, color = KeyColor) { White(if (rpe == null) "RPE" else "RPE ${formatNumber(rpe)}", 13) }
                 }
                 else -> Key(onNext, color = MaterialTheme.colorScheme.primary) { White("SIGUIENTE", 12) }

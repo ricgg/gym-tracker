@@ -3,7 +3,7 @@ package app.gymtracker.domain
 import kotlinx.serialization.Serializable
 
 /** What each set of an exercise records. */
-enum class Fields { WEIGHT_REPS, REPS, DISTANCE_TIME, TIME }
+enum class Fields { WEIGHT_REPS, REPS, DISTANCE_TIME, TIME_SPEED, TIME }
 
 enum class Category(val label: String, val fields: Fields) {
     BARBELL("Barra", Fields.WEIGHT_REPS),
@@ -14,7 +14,8 @@ enum class Category(val label: String, val fields: Fields) {
     WEIGHTED_BODYWEIGHT("Peso corporal con lastre", Fields.WEIGHT_REPS),
     ASSISTED_BODYWEIGHT("Peso corporal asistido", Fields.WEIGHT_REPS),
     REPS("Solo repeticiones", Fields.REPS),
-    CARDIO("Cardio", Fields.DISTANCE_TIME),
+    CARDIO("Distancia y tiempo", Fields.DISTANCE_TIME),
+    TIME_SPEED("Tiempo y velocidad", Fields.TIME_SPEED),
     DURATION("Duración", Fields.TIME),
 }
 
@@ -64,6 +65,8 @@ data class Exercise(
     /** The weight typed is one dumbbell's and two are lifted. */
     val doubled: Boolean = category == Category.DUMBBELL,
     val barKg: Double = 20.0,
+    /** The time a first set starts with. */
+    val targetSec: Int? = null,
 )
 
 @Serializable
@@ -74,6 +77,9 @@ data class SetEntry(
     val reps: Int? = null,
     val seconds: Int? = null,
     val km: Double? = null,
+    val kmh: Double? = null,
+    /** When its stopwatch was started; null while it isn't running. */
+    val runningSince: Long? = null,
     val rpe: Double? = null,
     val done: Boolean = false,
     /** Rest after the set; null for none. */

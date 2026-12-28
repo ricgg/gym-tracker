@@ -15,9 +15,9 @@ fun Workout.findSet(setUid: Long): SetEntry? = exercises.firstNotNullOfOrNull { 
 
 /** A new entry with as many empty sets as last time, or one. */
 fun newEntry(exercise: Exercise, previous: ExerciseEntry?, superset: Int? = null): ExerciseEntry {
-    val like = previous?.sets?.filter { it.done }.orEmpty().ifEmpty { listOf(SetEntry(0, restSec = exercise.restSec)) }
+    val like = previous?.sets?.filter { it.done }.orEmpty().ifEmpty { listOf(SetEntry(0, seconds = exercise.targetSec, restSec = exercise.restSec)) }
     return ExerciseEntry(newUid(), exercise.id, superset, sets = like.map {
-        SetEntry(newUid(), it.type, restSec = if (it.type == SetType.WARMUP) exercise.warmupRestSec else exercise.restSec)
+        SetEntry(newUid(), it.type, seconds = it.seconds.takeIf { _ -> previous == null }, restSec = if (it.type == SetType.WARMUP) exercise.warmupRestSec else exercise.restSec)
     })
 }
 
@@ -68,7 +68,7 @@ fun Workout.replaceExercise(entryUid: Long, exercise: Exercise): Workout = edit(
 /** Fills what was left empty from the last time, as ticking a set does. */
 fun SetEntry.filledFrom(previous: SetEntry?): SetEntry = copy(
     weight = weight ?: previous?.weight, reps = reps ?: previous?.reps,
-    seconds = seconds ?: previous?.seconds, km = km ?: previous?.km,
+    seconds = seconds ?: previous?.seconds, km = km ?: previous?.km, kmh = kmh ?: previous?.kmh,
 )
 
 /** Whether a set says enough to be ticked off. */
@@ -76,26 +76,30 @@ fun SetEntry.isComplete(category: Category): Boolean = when (category.fields) {
     Fields.WEIGHT_REPS -> (reps ?: 0) > 0 && (weight != null || category == Category.WEIGHTED_BODYWEIGHT || category == Category.ASSISTED_BODYWEIGHT)
     Fields.REPS -> (reps ?: 0) > 0
     Fields.DISTANCE_TIME -> (km ?: 0.0) > 0 || (seconds ?: 0) > 0
-    Fields.TIME -> (seconds ?: 0) > 0
+    Fields.TIME, Fields.TIME_SPEED -> (seconds ?: 0) > 0
 }
+
+/** Stops the set's stopwatch and notes what it ran. */
+fun SetEntry.stopped(at: Long): SetEntry =
+    if (runningSince == null) this else copy(seconds = ((at - runningSince) / 1000).toInt().coerceAtLeast(1), runningSince = null)
 
 /** The finished session: ticked sets only, and no exercise left without one. */
 fun Workout.finished(at: Long): Workout = copy(
     kind = Kind.DONE,
     endedAt = endedAt ?: at,
-    exercises = exercises.map { e -> e.copy(sets = e.sets.filter { it.done }) }.filter { it.sets.isNotEmpty() },
+    exercises = exercises.map { e -> e.copy(sets = e.sets.filter { it.done }.map { it.copy(runningSince = null) }) }.filter { it.sets.isNotEmpty() },
 ).dropLoneSupersets()
 
 /** The same exercises and sets, unticked, as a template or a new session. */
 fun Workout.restarted(kind: Kind, at: Long, templateId: Long?): Workout = Workout(
     kind = kind, name = name, note = if (kind == Kind.TEMPLATE) note else "", startedAt = at, templateId = templateId,
     folderId = if (kind == Kind.TEMPLATE) folderId else null, icon = icon, color = color,
-    exercises = exercises.map { e -> e.copy(uid = newUid(), sets = e.sets.map { it.copy(uid = newUid(), done = false, rpe = null) }) },
+    exercises = exercises.map { e -> e.copy(uid = newUid(), sets = e.sets.map { it.copy(uid = newUid(), done = false, rpe = null, runningSince = null) }) },
 )
 
 /** Whether a session did other exercises or sets than its template, so it may be worth updating. */
 fun differs(template: Workout, session: Workout): Boolean {
-    fun shape(w: Workout) = w.exercises.map { e -> e.exerciseId to e.sets.map { listOf(it.type, it.weight, it.reps, it.seconds, it.km) } }
+    fun shape(w: Workout) = w.exercises.map { e -> e.exerciseId to e.sets.map { listOf(it.type, it.weight, it.reps, it.seconds, it.km, it.kmh) } }
     return shape(template) != shape(session)
 }
 

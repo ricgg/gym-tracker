@@ -56,7 +56,7 @@ fun SessionScreen(workout: Workout) {
             FilledTonalIconButton({ dialog = "timer" }) { Icon(Icons.Default.Timer, "Temporizador") }
             val left = rest?.left(time) ?: 0
             Text(
-                if (left > 0) "Descanso ${formatClock((left + 999) / 1000)}" else elapsed, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                if (left > 0) (if (rest?.work == true) "En marcha" else "Descanso") + " " + formatClock((left + 999) / 1000) else elapsed, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = if (left > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton({ dialog = "finish" }) { Text("TERMINAR", letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold) }
@@ -201,7 +201,7 @@ fun SessionBar(workout: Workout, onOpen: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(workout.name, fontWeight = FontWeight.Bold, maxLines = 1)
-            Muted(if (left > 0) "Descanso · ${formatClock((left + 999) / 1000)}" else formatClock((time - workout.startedAt) / 1000))
+            Muted(if (left > 0) (if (rest?.work == true) "En marcha" else "Descanso") + " · " + formatClock((left + 999) / 1000) else formatClock((time - workout.startedAt) / 1000))
         }
     }
 }

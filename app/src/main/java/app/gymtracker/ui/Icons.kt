@@ -145,6 +145,7 @@ fun badgeOf(category: Category): String = when (category) {
     Category.ASSISTED_BODYWEIGHT -> "body"
     Category.REPS -> "gymnastics"
     Category.CARDIO -> "heart"
+    Category.TIME_SPEED -> "run"
     Category.DURATION -> "timer"
 }
 

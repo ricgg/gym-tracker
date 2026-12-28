@@ -191,7 +191,7 @@ class EditTest {
     @Test fun `the examples and their exercises exist`() {
         val templates = app.gymtracker.data.seedTemplates(1)
         val run = app.gymtracker.data.seedExercises.single { it.name == "Correr" }
-        assertEquals(run.id, templates.single { it.name == "Cardio" }.exercises.single().exerciseId)
+        assertTrue(run.id in templates.single { it.name == "Cardio" }.exercises.map { it.exerciseId })
         assertEquals(app.gymtracker.data.seedExercises.size, app.gymtracker.data.seedExercises.map { it.name }.toSet().size)
     }
 
@@ -210,5 +210,16 @@ class EditTest {
         )
         assertEquals(listOf(900.0, 550.0), liftedSeries(history, all, zone = MADRID).map { it.value })
         assertEquals(listOf(500.0, 550.0), liftedSeries(history, all, "Pierna", MADRID).map { it.value })
+    }
+
+    @Test fun `timed sets run a stopwatch and give a distance from the speed`() {
+        assertEquals(SetEntry(1, seconds = 45), SetEntry(1, seconds = 60, runningSince = 1_000).stopped(46_500))
+        val run = Exercise(9, "Correr", BodyPart.CARDIO, Category.TIME_SPEED, targetSec = 600)
+        assertEquals(600, newEntry(run, null).sets.single().seconds)
+        val set = SetEntry(1, seconds = 600, kmh = 9.0, done = true)
+        assertEquals(1.5, set.distance, 1e-9)
+        assertEquals("10:00 · 9 km/h", describeSet(run, set))
+        assertTrue(SetEntry(1, seconds = 600).isComplete(Category.TIME_SPEED))
+        assertEquals(setOf(RecordType.DURATION, RecordType.SPEED), bestRecords(run, listOf(session(1, 1, run, set))).keys)
     }
 }

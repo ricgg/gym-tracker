@@ -109,24 +109,28 @@ Arrancada|FULL_BODY|BARBELL|Del suelo a encima de la cabeza en un solo movimient
 Swing con kettlebell|FULL_BODY|OTHER|El impulso sale de la cadera, no de los brazos.
 Thruster|FULL_BODY|BARBELL|Sentadilla frontal que acaba en press sobre la cabeza.
 Burpees|FULL_BODY|REPS|Al suelo, flexión, arriba y salto.
-Cinta de correr|CARDIO|CARDIO|Mantén un ritmo que puedas sostener.
-Correr|CARDIO|CARDIO|Apunta los kilómetros y el tiempo. Para series, añade una por cada tramo.
+Cinta de correr|CARDIO|TIME_SPEED|Mantén un ritmo que puedas sostener.
+Correr|CARDIO|TIME_SPEED|Apunta el tiempo y, si quieres, la velocidad. Para series, añade una por cada tramo.
 Caminar|CARDIO|CARDIO|Paso vivo y brazos sueltos.
 Bicicleta|CARDIO|CARDIO|Rodilla casi estirada abajo.
 Bicicleta estática|CARDIO|CARDIO|Ajusta el sillín a la altura de la cadera.
 Elíptica|CARDIO|CARDIO|Reparte el esfuerzo entre brazos y piernas.
 Remo (máquina de cardio)|CARDIO|CARDIO|Primero piernas, luego espalda y por último brazos.
-Escaladora|CARDIO|DURATION|Sin colgarte de las barandillas.
+Stairmaster (subir escaleras)|CARDIO|DURATION|Pisa con todo el pie y sin colgarte de las barandillas.
 Saltar a la comba|CARDIO|DURATION|Saltos bajos y muñecas sueltas.
 Natación|CARDIO|CARDIO|Apunta la distancia total.
+Calentamiento|CARDIO|TIME_SPEED|Unos 10 minutos suaves en la cinta, la bici o la elíptica antes de las pesas.
+Correr con distancia|CARDIO|CARDIO|Apunta los kilómetros y el tiempo.
 """
+
+private val TEN_MINUTES = setOf("Correr", "Cinta de correr", "Calentamiento", "Stairmaster (subir escaleras)")
 
 /** Ids are the line numbers, so new exercises only go at the end. */
 val seedExercises: List<Exercise> = CATALOGUE.trim().lines().mapIndexed { i, line ->
     val (name, part, category, how) = line.split("|")
     val body = BodyPart.valueOf(part)
     val isolation = body in setOf(BodyPart.BICEPS, BodyPart.TRICEPS, BodyPart.FOREARMS, BodyPart.CORE, BodyPart.CALVES)
-    Exercise(i + 1L, name, body, Category.valueOf(category), how, restSec = if (isolation) 90 else 120)
+    Exercise(i + 1L, name, body, Category.valueOf(category), how, restSec = if (isolation) 90 else 120, targetSec = if (name in TEN_MINUTES) 600 else null)
 }
 
 private class Example(val name: String, val icon: String, val color: Long, val plan: List<Pair<String, Int>>)
@@ -137,12 +141,12 @@ private val EXAMPLES = listOf(
     Example("Empuje", "push", 0xFFEF5350, listOf("Press de banca (barra)" to 4, "Press de hombros (mancuernas)" to 3, "Press inclinado (mancuernas)" to 3, "Elevaciones laterales (mancuernas)" to 3, "Extensión de tríceps con cuerda" to 3)),
     Example("Tirón", "back", 0xFF9B51E0, listOf("Dominadas pronas" to 4, "Remo sentado en polea" to 3, "Jalón al pecho" to 3, "Face pull" to 3, "Curl de bíceps (mancuernas)" to 3)),
     Example("Pierna", "legs", 0xFF2EBD6B, listOf("Sentadilla (barra)" to 4, "Peso muerto rumano (barra)" to 3, "Prensa de piernas" to 3, "Curl femoral tumbado" to 3, "Elevación de gemelos de pie" to 4)),
-    Example("Cardio", "run", 0xFFF5A623, listOf("Correr" to 1)),
+    Example("Cardio", "run", 0xFFF5A623, listOf("Calentamiento" to 1, "Correr" to 1, "Stairmaster (subir escaleras)" to 1)),
 )
 
 fun seedTemplates(folderId: Long): List<Workout> = EXAMPLES.map { example ->
     Workout(kind = Kind.TEMPLATE, name = example.name, folderId = folderId, icon = example.icon, color = example.color, exercises = example.plan.map { (exercise, sets) ->
         val found = seedExercises.first { it.name == exercise }
-        ExerciseEntry(newUid(), found.id, sets = List(sets) { SetEntry(newUid(), restSec = found.restSec) })
+        ExerciseEntry(newUid(), found.id, sets = List(sets) { SetEntry(newUid(), seconds = found.targetSec, restSec = found.restSec) })
     })
 }
