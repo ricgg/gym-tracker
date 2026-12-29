@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -203,11 +204,14 @@ private fun TimerDialog(onDismiss: () -> Unit) {
 
 /** The bar over the tabs while a session is minimised. */
 @Composable
-fun SessionBar(workout: Workout, onOpen: () -> Unit) {
+fun SessionBar(workout: Workout, floating: Boolean = false, onOpen: () -> Unit) {
     val rest by LocalApp.current.rest.current.collectAsStateWithLifecycle()
     val time = now()
     val left = rest?.left(time) ?: 0
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, onClick = onOpen, modifier = Modifier.fillMaxWidth().padding(horizontal = if (floating) 16.dp else 0.dp),
+        shape = if (floating) RoundedCornerShape(22.dp) else androidx.compose.ui.graphics.RectangleShape, shadowElevation = if (floating) 8.dp else 0.dp,
+    ) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(workout.name, fontWeight = FontWeight.Bold, maxLines = 1)
             Muted(if (left > 0) (if (rest?.work == true) t("En marcha", "Running") else t("Descanso", "Rest")) + " · " + formatClock((left + 999) / 1000) else formatClock((time - workout.startedAt) / 1000))

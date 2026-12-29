@@ -273,3 +273,22 @@ fun streak(trained: Set<LocalDate>, today: LocalDate): Streak {
 fun weightFor(day: LocalDate, kg: Double, weights: List<Reading>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Reading =
     weights.filter { dayOf(it.at, zone) == day }.maxByOrNull { it.at }?.copy(value = kg)
         ?: Reading(0, Measure.WEIGHT, kg, if (day == dayOf(now, zone)) now else day.atTime(8, 0).atZone(zone).toInstant().toEpochMilli())
+
+/** How much of a chart shows, counted back from its last point. The web chart knows them by `id`. */
+enum class ChartRange(val id: String, val days: Int?, private val es: String, private val en: String) {
+    WEEK("7D", 7, "7D", "7D"),
+    MONTH("1M", 30, "1M", "1M"),
+    QUARTER("3M", 91, "3M", "3M"),
+    HALF("6M", 182, "6M", "6M"),
+    YEAR("1Y", 365, "1A", "1Y"),
+    ALL("ALL", null, "Todo", "All");
+
+    val label: String get() = t(es, en)
+}
+
+/** The points of a range, or the last two when it holds fewer, so there is still a line. */
+fun List<Point>.within(range: ChartRange): List<Point> {
+    val days = range.days ?: return this
+    val from = (lastOrNull() ?: return this).time - days * 86_400L
+    return takeLast(maxOf(2, count { it.time >= from }))
+}

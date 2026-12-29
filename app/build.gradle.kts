@@ -14,17 +14,19 @@ android {
         applicationId = "app.gymtracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     buildTypes {
         debug {
             // Installs beside the real app, with its own data.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("String", "UPDATES_URL", "\"http://127.0.0.1:8099/latest.json\"")
         }
         release {
             isMinifyEnabled = true
+            buildConfigField("String", "UPDATES_URL", "\"https://api.github.com/repos/ricgg/gym-tracker/releases/latest\"")
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // A personal app installed over USB: this computer's debug key signs it.
@@ -36,7 +38,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }

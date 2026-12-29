@@ -52,7 +52,7 @@ private fun ExerciseList(chosen: Set<Long>, modifier: Modifier, onClick: (Exerci
             FilterChip(category != null, { dialog = "category" }, { Text(category?.label ?: t("Material", "Equipment")) }, leadingIcon = { BadgeIcon(category?.let(::badgeOf) ?: "dumbbell", HIGHLIGHT, 24.dp) }, shape = RoundedCornerShape(13.dp))
             FilterChip(byUse, { byUse = !byUse }, { Text(t("Más usados", "Most used")) }, shape = RoundedCornerShape(13.dp))
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = maxOf(90.dp, LocalBarSpace.current + 8.dp))) {
             if (shown.isEmpty()) item { Empty(t("Sin resultados", "No results"), t("Puedes crear el ejercicio con el botón +.", "You can create the exercise with the + button.")) }
             items(shown, key = { it.id }) { exercise ->
                 val selected = exercise.id in chosen
@@ -183,7 +183,7 @@ fun ExerciseDetailScreen(id: Long) {
                     }
                     2 -> items(chartsFor(exercise.category)) { chart ->
                         val points = remember(history, exercise) { exerciseSeries(chart, exercise, history) }
-                        MiniChart(chart.label, points, chart.unit) { nav.go(Screen.Chart("exercise:$id:${chart.name}")) }
+                        MiniChart(chart.label, points, chart.unit, "exercise:$id:${chart.name}")
                     }
                     else -> {
                         val best = bestRecords(exercise, history)

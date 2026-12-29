@@ -1,8 +1,8 @@
 # Gym Tracker
 
-App nativa de Android para llevar los entrenamientos, el peso y las medidas. En español e inglés, sin cuenta, sin anuncios y **sin permiso de internet**: tus datos no salen del móvil.
+App nativa de Android para llevar los entrenamientos, el peso y las medidas. En español e inglés, sin cuenta, sin anuncios y con **tus datos solo en el móvil**: internet se usa únicamente para buscar versiones nuevas, y se puede apagar.
 
-*Native Android workout, body-weight and measurements tracker (Kotlin, Jetpack Compose, Room). Spanish and English, no account, no internet permission.*
+*Native Android workout, body-weight and measurements tracker (Kotlin, Jetpack Compose, Room). Spanish and English, no account; data stays on the phone and the internet is only used to look for new versions.*
 
 <p>
   <img src="docs/images/sesion.png" width="200" alt="Una sesión con sus series y descansos">
@@ -15,9 +15,9 @@ App nativa de Android para llevar los entrenamientos, el peso y las medidas. En 
 
 - **Sesiones:** series de calentamiento, decrecientes y al fallo, superseries, RPE, calculadora de discos, notas, cronómetro y descansos con aviso y vibración en 3, 2 y 1, también con la app cerrada.
 - **140 ejercicios** con su dibujo, que en la ficha hace el movimiento, y los que tú crees. <img src="docs/images/movimiento.gif" width="90" align="right" alt="Un ejercicio en movimiento">
-- **Plantillas** con carpetas, iconos y colores.
+- **Plantillas** con carpetas, iconos y colores, que se pueden variar al azar; las de ejemplo generan además rutinas nuevas y equilibradas.
 - **Peso y medidas** en un toque, con widget para la pantalla de inicio y un recordatorio opcional.
-- **Gráficos** con líneas de tendencia, regla y medias móviles, sobre TradingView Lightweight Charts™.
+- **Gráficos** con rango de tiempo, líneas de tendencia, regla y medias móviles, sobre TradingView Lightweight Charts™.
 - **Calendario, racha, récords, 1RM estimado** y mapa de músculos.
 - **Copia de seguridad** en un archivo, para guardarla o pasarla a otro móvil.
 

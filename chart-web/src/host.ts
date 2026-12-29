@@ -14,11 +14,14 @@ export interface ChartInput {
   lang: "es" | "en";
   /** The moving averages it opens with until the user picks others, in days. */
   averages: number[];
+  /** The range it opens on, a `ChartRange` id: the one picked last, here or in the small chart. */
+  range: string;
 }
 
 interface Bridge {
   load(): string;
   save(drawings: string): void;
+  range(id: string): void;
   close(): void;
 }
 
@@ -37,6 +40,7 @@ const DEMO: ChartInput = {
   theme: "dark",
   lang: "es",
   averages: [7],
+  range: "ALL",
   drawings: [],
   points: Array.from({ length: 60 }, (_, i) => ({
     time: 1767225600 + i * 3 * 86400,
@@ -46,4 +50,5 @@ const DEMO: ChartInput = {
 
 export const loadInput = (): ChartInput => (window.GymHost ? (JSON.parse(window.GymHost.load()) as ChartInput) : DEMO);
 export const saveDrawings = (drawings: ChartDrawing[]) => window.GymHost?.save(JSON.stringify(drawings));
+export const saveRange = (id: string) => window.GymHost?.range(id);
 export const closeChart = () => window.GymHost?.close();

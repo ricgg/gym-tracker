@@ -13,14 +13,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.gymtracker.domain.HomeTab
@@ -51,6 +57,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val app = application as GymApp
+        app.updates.checkQuietly()
         if (intent?.action == OPEN_SESSION || !nav.isFreshOpen(System.currentTimeMillis())) return
         val prefs = app.store.prefs.value
         val now = LocalTime.now()
@@ -59,6 +66,11 @@ class MainActivity : ComponentActivity() {
             app.store.ready.first { it }
             if (app.store.active.value != null) nav.sessionOpen = true
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        (application as GymApp).updates.returned()
     }
 
     override fun onStop() {
@@ -101,19 +113,25 @@ private fun Root() {
         return SessionScreen(session)
     }
     BackHandler(nav.stack.isNotEmpty()) { nav.back() }
+    UpdateDialog(training = session != null)
     val screen = nav.stack.lastOrNull()
     if (screen is Screen.Chart) return ChartScreen(screen.key)
+    val scroll = remember(nav.tab, screen) { PillScroll() }
+    var barHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars)) {
+        Box(Modifier.weight(1f).nestedScroll(scroll).statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars)) {
             key(screen) {
                 when (screen) {
                     null -> saver.SaveableStateProvider(nav.tab) {
-                        when (nav.tab) {
-                            0 -> ProfileTab()
-                            1 -> HistoryTab()
-                            2 -> TrainTab()
-                            3 -> ExercisesTab()
-                            else -> MeasuresTab()
+                        CompositionLocalProvider(LocalBarSpace provides barHeight) {
+                            when (nav.tab) {
+                                0 -> ProfileTab()
+                                1 -> HistoryTab()
+                                2 -> TrainTab()
+                                3 -> ExercisesTab()
+                                else -> MeasuresTab()
+                            }
                         }
                     }
                     is Screen.WorkoutDetail -> WorkoutDetailScreen(screen.id)
@@ -127,13 +145,19 @@ private fun Root() {
                     is Screen.Chart -> {}
                 }
             }
-        }
-        if (session != null) SessionBar(session) { nav.sessionOpen = true }
-        if (screen == null) NavigationBar {
-            HomeTab.entries.forEachIndexed { i, tab ->
-                NavigationBarItem(nav.tab == i, { nav.tab = i }, { Icon(ICONS[i], null) }, label = { Text(tab.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            if (screen == null) Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barHeight = with(density) { it.height.toDp() } }
+                    .background(Brush.verticalGradient(0f to ComposeColor.Transparent, .7f to MaterialTheme.colorScheme.background)).navigationBarsPadding().padding(top = 8.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (session != null) SessionBar(session, floating = true) { nav.sessionOpen = true }
+                NavPill(nav.tab, scroll.folded, HomeTab.entries.mapIndexed { i, tab -> ICONS[i] to tab.label }) { scroll.folded = false; nav.tab = it }
             }
-        } else if (screen !is Screen.Edit) Spacer(Modifier.navigationBarsPadding())
+        }
+        if (screen != null) {
+            if (session != null) SessionBar(session) { nav.sessionOpen = true }
+            if (screen !is Screen.Edit) Spacer(Modifier.navigationBarsPadding())
+        }
     }
 }
 

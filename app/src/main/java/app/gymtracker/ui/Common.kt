@@ -1,5 +1,9 @@
 package app.gymtracker.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -193,51 +197,69 @@ fun SwitchRow(title: String, text: String? = null, checked: Boolean, onChange: (
     Switch(checked, onChange)
 }
 
-/** The small native chart: a line, its latest value and the button that opens the TradingView one. */
+/** The small native chart: a line, its latest value, the range below and the button that opens the TradingView one. */
 @Composable
-fun MiniChart(title: String, points: List<Point>, unit: String, modifier: Modifier = Modifier, height: Int = 130, onExpand: () -> Unit) = Panel(modifier, onClick = onExpand) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            points.lastOrNull()?.let { last ->
-                val change = last.value - points.first().value
-                Muted("${formatNumber(last.value)} $unit" + if (points.size > 1) "  ·  ${if (change >= 0) "+" else ""}${formatNumber(change)}" else "")
+fun MiniChart(title: String, all: List<Point>, unit: String, key: String, modifier: Modifier = Modifier, height: Int = 130) {
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val picked = app.store.prefs.collectAsStateWithLifecycle().value.chartRanges[key]
+    val range = ChartRange.entries.firstOrNull { it.id == picked } ?: ChartRange.ALL
+    val points = remember(all, range) { all.within(range) }
+    val onExpand = { nav.go(Screen.Chart(key)) }
+    Panel(modifier, onClick = onExpand) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                points.lastOrNull()?.let { last ->
+                    val change = last.value - points.first().value
+                    Muted("${formatNumber(last.value)} $unit" + if (points.size > 1) "  ·  ${if (change >= 0) "+" else ""}${formatNumber(change)}" else "")
+                }
             }
+            IconButton(onExpand) { Icon(Icons.Default.OpenInFull, t("Ampliar gráfico", "Expand chart"), tint = MaterialTheme.colorScheme.primary) }
         }
-        IconButton(onExpand) { Icon(Icons.Default.OpenInFull, t("Ampliar gráfico", "Expand chart"), tint = MaterialTheme.colorScheme.primary) }
-    }
-    Spacer(Modifier.height(8.dp))
-    if (points.size < 2) Box(Modifier.fillMaxWidth().height(height.dp), contentAlignment = Alignment.Center) {
-        Muted(if (points.isEmpty()) t("Aún no hay datos", "No data yet") else t("Hace falta otro dato, de otro día, para dibujar la línea", "One more reading, from another day, is needed to draw the line"))
-    } else {
-        val color = MaterialTheme.colorScheme.primary
-        val grid = MaterialTheme.colorScheme.outlineVariant
-        Canvas(Modifier.fillMaxWidth().height(height.dp)) {
-            val from = points.first().time
-            val span = (points.last().time - from).toFloat()
-            val low = points.minOf { it.value }
-            val high = points.maxOf { it.value }
-            val range = (high - low).takeIf { it > 0 } ?: 1.0
-            val pad = 6.dp.toPx()
-            fun at(p: Point) = Offset(
-                pad + (p.time - from) / span * (size.width - 2 * pad),
-                if (high == low) size.height / 2 else pad + ((high - p.value) / range).toFloat() * (size.height - 2 * pad),
-            )
-            for (i in 0..3) (pad + i * (size.height - 2 * pad) / 3).let { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f) }
-            val line = Path().apply { points.forEachIndexed { i, p -> at(p).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
-            val area = Path().apply {
-                addPath(line)
-                lineTo(at(points.last()).x, size.height)
-                lineTo(at(points.first()).x, size.height)
-                close()
+        Spacer(Modifier.height(8.dp))
+        if (points.size < 2) Box(Modifier.fillMaxWidth().height(height.dp), contentAlignment = Alignment.Center) {
+            Muted(if (points.isEmpty()) t("Aún no hay datos", "No data yet") else t("Hace falta otro dato, de otro día, para dibujar la línea", "One more reading, from another day, is needed to draw the line"))
+        } else {
+            val color = MaterialTheme.colorScheme.primary
+            val grid = MaterialTheme.colorScheme.outlineVariant
+            Canvas(Modifier.fillMaxWidth().height(height.dp)) {
+                val from = points.first().time
+                val span = (points.last().time - from).toFloat()
+                val low = points.minOf { it.value }
+                val high = points.maxOf { it.value }
+                val range = (high - low).takeIf { it > 0 } ?: 1.0
+                val pad = 6.dp.toPx()
+                fun at(p: Point) = Offset(
+                    pad + (p.time - from) / span * (size.width - 2 * pad),
+                    if (high == low) size.height / 2 else pad + ((high - p.value) / range).toFloat() * (size.height - 2 * pad),
+                )
+                for (i in 0..3) (pad + i * (size.height - 2 * pad) / 3).let { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f) }
+                val line = Path().apply { points.forEachIndexed { i, p -> at(p).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
+                val area = Path().apply {
+                    addPath(line)
+                    lineTo(at(points.last()).x, size.height)
+                    lineTo(at(points.first()).x, size.height)
+                    close()
+                }
+                drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = .28f), Color.Transparent)))
+                drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawCircle(color, 3.5.dp.toPx(), at(points.last()))
             }
-            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = .28f), Color.Transparent)))
-            drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawCircle(color, 3.5.dp.toPx(), at(points.last()))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Muted(chartDay(points.first().time))
-            Muted(chartDay(points.last().time))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Muted(chartDay(points.first().time))
+                Muted(chartDay(points.last().time))
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup()) {
+                ChartRange.entries.forEach { option ->
+                    val on = option == range
+                    Box(
+                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(13.dp)).background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .selectable(on, role = Role.RadioButton) { app.store.setPrefs { it.copy(chartRanges = it.chartRanges + (key to option.id)) } },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(option.label, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
         }
     }
 }

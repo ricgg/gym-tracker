@@ -447,4 +447,25 @@ class StrongImportTest {
         }
         assertFalse(app.gymtracker.data.canRandomize(Workout(4, Kind.TEMPLATE, "La mía")))
     }
+
+    @Test fun `a new version is told from the installed one`() {
+        assertTrue(isNewer("0.10.0", "0.9.1"))
+        assertTrue(isNewer("1.0", "0.9.9-debug"))
+        assertFalse(isNewer("0.2.0", "0.2.0-debug"))
+        assertFalse(isNewer("0.1.9", "0.2"))
+        val json = """{"tag_name":"v0.3.0","body":"Cambios\n","draft":false,"assets":[{"name":"notas.txt","size":1,"browser_download_url":"x"},{"name":"Gym-Tracker.apk","size":123,"browser_download_url":"https://example.com/a.apk"}]}"""
+        assertEquals(Release("0.3.0", "Cambios", "https://example.com/a.apk", 123), readRelease(json))
+        assertNull(readRelease("""{"tag_name":"v1","body":null,"assets":[]}"""))
+    }
+
+    @Test fun `a chart shows the range picked, and always a line`() {
+        val day = 86_400L
+        val points = listOf(0L, 300, 360, 380, 390, 396, 400).map { Point(it * day, it.toDouble()) }
+        assertEquals(points, points.within(ChartRange.ALL))
+        assertEquals(listOf(396L, 400), points.within(ChartRange.WEEK).map { it.time / day })
+        assertEquals(listOf(380L, 390, 396, 400), points.within(ChartRange.MONTH).map { it.time / day })
+        assertEquals(points.drop(1), points.within(ChartRange.YEAR))
+        assertEquals(points.take(2), points.take(2).within(ChartRange.WEEK))
+        assertEquals(emptyList<Point>(), emptyList<Point>().within(ChartRange.WEEK))
+    }
 }

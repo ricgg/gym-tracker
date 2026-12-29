@@ -42,7 +42,7 @@ fun TrainTab() {
         if (active == null) go() else pending = go
     }
     Page(t("Entrenamiento", "Workout")) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 16.dp + LocalBarSpace.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Heading(t("Inicio rápido", "Quick start"))
                 Spacer(Modifier.height(10.dp))
@@ -228,7 +228,7 @@ fun HistoryTab() {
     Page(t("Historial", "History"), actions = { IconButton({ nav.go(Screen.Calendar) }) { Icon(Icons.Default.CalendarMonth, t("Calendario", "Calendar")) } }) { padding ->
         if (history.isEmpty()) return@Page Empty(t("Aún no hay entrenamientos", "No workouts yet"), t("Los que termines aparecerán aquí.", "The ones you finish will show here."), Modifier.padding(padding).padding(top = 120.dp))
         val months = remember(history) { history.groupBy { YearMonth.from(dayOf(it.startedAt)) } }
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 16.dp + LocalBarSpace.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             months.forEach { (month, workouts) ->
                 item(key = month.toString()) {
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -245,7 +245,7 @@ fun HistoryTab() {
 private fun monthTitle(month: YearMonth) =
     month.month.getDisplayName(TextStyle.FULL_STANDALONE, Lang.locale).replaceFirstChar { it.uppercase(Lang.locale) } + if (month.year == LocalDate.now().year) "" else " ${month.year}"
 
-/** Every month, with the trained days in green; only those can be tapped, and what was done then pops up. */
+/** Every month and the two to come, with the trained days in green; only those can be tapped, and what was done then pops up. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen() {
@@ -255,7 +255,7 @@ fun CalendarScreen() {
     val today = LocalDate.now()
     val current = YearMonth.now()
     val first = days.keys.minOrNull()?.let(YearMonth::from)?.takeIf { it < current.minusMonths(11) } ?: current.minusMonths(11)
-    val months = remember(first, current) { generateSequence(current) { it.minusMonths(1) }.takeWhile { it >= first }.toList() }
+    val months = remember(first, current) { generateSequence(current.plusMonths(2)) { it.minusMonths(1) }.takeWhile { it >= first }.toList() }
     var open by remember { mutableStateOf<LocalDate?>(null) }
     Page(t("Calendario", "Calendar"), nav::back) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -263,7 +263,8 @@ fun CalendarScreen() {
                 DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.SHORT, Lang.locale).uppercase(Lang.locale), Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            LazyColumn(Modifier.weight(1f), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+            // Opens on this month with the next one below it.
+            LazyColumn(Modifier.weight(1f), rememberLazyListState(1), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                 items(months, key = { it.toString() }) { month -> Month(month, days.keys, today) { open = it } }
             }
         }

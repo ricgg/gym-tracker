@@ -77,6 +77,10 @@ data class Prefs(
     val start: List<StartWindow> = DEFAULT_START,
     val startOtherwise: HomeTab = HomeTab.TRAIN,
     val weighIn: WeighIn = WeighIn(),
+    /** Look for a new version when the app opens. */
+    val checkUpdates: Boolean = true,
+    /** The range picked in each chart, by its key: a `ChartRange` id. */
+    val chartRanges: Map<String, String> = emptyMap(),
     val autoRest: Boolean = true,
     val keepScreenOn: Boolean = true,
     val sounds: Boolean = true,
@@ -184,6 +188,8 @@ class Store(context: Context, private val scope: CoroutineScope) {
                 dao.put(row(exercises.getValue(padded).copy(stickyNote = "")))
                 dao.put(row(seedExercises.first { it.id == free }.copy(stickyNote = note)))
             }
+            // Dropped from the app; archived so that the session that has it keeps its sets.
+            exercises.values.firstOrNull { it.custom && it.name == "Lateral tumbado" }?.let { dao.put(row(it.copy(archived = true))) }
         }
         val folder = dao.folders().first().firstOrNull { it.name in setOf("Ejemplos", "Examples") } ?: return@withTransaction
         val existing = dao.workouts(Kind.TEMPLATE.name).first().map(::workout).filter { it.folderId == folder.id }

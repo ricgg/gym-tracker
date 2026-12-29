@@ -6,6 +6,7 @@ import app.gymtracker.domain.Measure
 import app.gymtracker.domain.dayOf
 import app.gymtracker.timer.RestTimer
 import app.gymtracker.timer.WeighInReminder
+import app.gymtracker.update.Updates
 import app.gymtracker.widget.WeightWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,11 +25,14 @@ class GymApp : Application() {
         private set
     lateinit var rest: RestTimer
         private set
+    lateinit var updates: Updates
+        private set
 
     override fun onCreate() {
         super.onCreate()
         store = Store(this, scope)
         rest = RestTimer(this)
+        updates = Updates(this, scope)
         scope.launch {
             // Also redraws the widget when a weight is saved, changed or restored in the app.
             launch { combine(store.readings, store.prefs) { _, prefs -> prefs.language }.collect { WeightWidget.draw(this@GymApp); rest.refresh() } }

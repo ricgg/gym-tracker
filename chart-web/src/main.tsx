@@ -16,16 +16,17 @@ import { dailyBars, movingAverage } from "@/lib/daily-bars";
 import { AveragesSheet } from "./averages-menu";
 import { DrawingsMenu, type Sheet } from "./drawings-menu";
 import { DrawingToolbar } from "./drawing-toolbar";
-import { closeChart, loadInput, saveDrawings, type ChartInput } from "./host";
+import { closeChart, loadInput, saveDrawings, saveRange, type ChartInput } from "./host";
 import "./styles.css";
 
 const DAY = 86400;
 const RANGES: [string, number | null][] = [
+  ["7D", 7],
   ["1M", 30],
   ["3M", 91],
   ["6M", 182],
-  ["1A", 365],
-  ["Todo", null],
+  ["1Y", 365],
+  ["ALL", null],
 ];
 const MAGNET_KEY = "chartDrawings.magnet";
 const DUPLICATE_OFFSET_BARS = 5;
@@ -52,7 +53,7 @@ function App({ input }: { input: ChartInput }) {
   const averagesKey = `averages.${input.key}`;
   const [days, setDays] = useState(() => parseAverages(localStorage.getItem(averagesKey), input.averages));
   const [pickingAverages, setPickingAverages] = useState(false);
-  const [range, setRange] = useState("Todo");
+  const [range, setRange] = useState(input.range);
   const [snap, setSnap] = useState(0);
   const [hovered, setHovered] = useState<number | null>(null);
 
@@ -193,10 +194,11 @@ function App({ input }: { input: ChartInput }) {
               aria-pressed={range === name}
               onClick={() => {
                 setRange(name);
+                saveRange(name);
                 setSnap((n) => n + 1);
               }}
             >
-              {name === "Todo" ? t("Todo", "All") : name === "1A" ? t("1A", "1Y") : name}
+              {name === "ALL" ? t("Todo", "All") : name === "1Y" ? t("1A", "1Y") : name}
             </button>
           ))}
           {bars.length > 0 && (

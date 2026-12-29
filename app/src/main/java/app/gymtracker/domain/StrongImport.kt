@@ -47,7 +47,6 @@ private val NEW = mapOf(
     "Reverse Fly (Cable)" to New("Pájaros en polea", "Reverse Fly (Cable)", BodyPart.SHOULDERS, Category.CABLE, "Reverse Fly (Cable)"),
     "Pullover (Dumbbell)" to New("Pullover (mancuerna)", "Pullover (Dumbbell)", BodyPart.BACK, Category.OTHER, "Pullover (Dumbbell)"),
     "Upper back" to New("Upper back", "Upper back", BodyPart.BACK, Category.MACHINE, "Row (Machine)"),
-    "Lateral tumbado" to New("Lateral tumbado", "Lateral tumbado", BodyPart.SHOULDERS, Category.OTHER, null),
     "Crunches Verticales" to New("Crunches verticales", "Vertical Crunch", BodyPart.CORE, Category.REPS, "Vertical Crunch"),
     "Sit Up" to New("Abdominales", "Sit Up", BodyPart.CORE, Category.REPS, "Crunch"),
     "Flat Leg Raise" to New("Elevación de piernas tumbado", "Lying Leg Raise", BodyPart.CORE, Category.REPS, "Lying Leg Raise"),

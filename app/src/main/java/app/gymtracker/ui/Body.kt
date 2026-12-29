@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gymtracker.data.Store
+import app.gymtracker.BuildConfig
 import app.gymtracker.data.englishNames
+import app.gymtracker.update.UpdateState
 import app.gymtracker.domain.*
 import app.gymtracker.timer.WeighInReminder
 import app.gymtracker.widget.WeightWidget
@@ -62,9 +64,9 @@ fun MeasuresTab() {
     val latest = remember(readings) { readings.groupBy { it.measure }.mapValues { it.value.first() } }
     val weight = remember(readings) { measureSeries(readings.filter { it.measure == Measure.WEIGHT }) }
     Page(t("Medidas", "Measures")) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + LocalBarSpace.current)) {
             item { Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text(t("Tu peso", "Your weight"), fontWeight = FontWeight.SemiBold); WeightEntry() } }
-            item { MiniChart(t("Peso", "Weight"), weight, "kg", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), onExpand = { nav.go(Screen.Chart("measure:WEIGHT")) }) }
+            item { MiniChart(t("Peso", "Weight"), weight, "kg", "measure:WEIGHT", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             Measure.entries.groupBy { it.part }.forEach { (part, measures) ->
                 if (part) item { Heading(t("Partes del cuerpo", "Body parts"), Modifier.padding(16.dp, 20.dp, 16.dp, 8.dp)) }
                 items(measures) { measure ->
@@ -89,7 +91,7 @@ fun MeasureScreen(measure: Measure) {
     Page(measure.label, nav::back, { IconButton({ editing = Reading(0, measure, readings.firstOrNull()?.value ?: 0.0, System.currentTimeMillis()) }) { Icon(Icons.Default.Add, t("Añadir", "Add")) } }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             item {
-                MiniChart(measure.label, remember(all) { measureSeries(readings) }, measure.unit, height = 180) { nav.go(Screen.Chart("measure:${measure.name}")) }
+                MiniChart(measure.label, remember(all) { measureSeries(readings) }, measure.unit, "measure:${measure.name}", height = 180)
                 Spacer(Modifier.height(16.dp))
                 Button({ editing = Reading(0, measure, readings.firstOrNull()?.value ?: 0.0, System.currentTimeMillis()) }, Modifier.fillMaxWidth().height(48.dp), shape = MaterialTheme.shapes.small) { Text(t("AÑADIR MEDIDA", "ADD MEASUREMENT")) }
                 Spacer(Modifier.height(16.dp))
@@ -151,9 +153,10 @@ private fun chartData(store: Store, key: String): ChartData? {
     return ChartData("${exercise.name} · ${chart.label}", chart.unit, exerciseSeries(chart, exercise, store.history.value))
 }
 
-private class ChartHost(private val input: String, private val onSave: (String) -> Unit, private val onClose: () -> Unit) {
+private class ChartHost(private val input: String, private val onSave: (String) -> Unit, private val onRange: (String) -> Unit, private val onClose: () -> Unit) {
     @JavascriptInterface fun load(): String = input
     @JavascriptInterface fun save(drawings: String) = onSave(drawings)
+    @JavascriptInterface fun range(id: String) = onRange(id)
     @JavascriptInterface fun close() = onClose()
 }
 
@@ -179,6 +182,7 @@ fun ChartScreen(key: String) {
             put("lang", if (Lang.english) "en" else "es")
             put("theme", if (dark) "dark" else "light")
             put("key", key)
+            put("range", app.store.prefs.value.chartRanges[key] ?: ChartRange.ALL.id)
             putJsonArray("averages") { if (key == "measure:WEIGHT") add(7) }
             putJsonArray("points") { data?.points.orEmpty().forEach { addJsonObject { put("time", it.time); put("value", it.value) } } }
             put("drawings", Json.parseToJsonElement(drawings))
@@ -196,7 +200,7 @@ fun ChartScreen(key: String) {
                     settings.domStorageEnabled = true
                     settings.blockNetworkLoads = true
                     settings.textZoom = 100
-                    addJavascriptInterface(ChartHost(loaded, { app.store.saveDrawings(key, it) }, { post { nav.back() } }), "GymHost")
+                    addJavascriptInterface(ChartHost(loaded, { app.store.saveDrawings(key, it) }, { id -> post { app.store.setPrefs { it.copy(chartRanges = it.chartRanges + (key to id)) } } }, { post { nav.back() } }), "GymHost")
                     loadUrl("file:///android_asset/chart/index.html")
                     web = this
                 }
@@ -216,7 +220,7 @@ fun ProfileTab() {
     val prefs by app.store.prefs.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
     Page(t("Perfil", "Profile"), actions = { IconButton({ nav.go(Screen.Settings) }) { Icon(Icons.Default.Settings, t("Ajustes", "Settings")) } }) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 16.dp + LocalBarSpace.current), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { StreakCard(history) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -240,7 +244,7 @@ fun ProfileTab() {
                     "lifted" -> LiftedCard(history, exercises)
                     "weeks" -> WeeksCard(history)
                     "muscles" -> MusclesCard(history, exercises)
-                    else -> remember(widget, history, readings, exercises) { chartData(app.store, widget) }?.let { data -> MiniChart(data.title, data.points, data.unit) { nav.go(Screen.Chart(widget)) } }
+                    else -> remember(widget, history, readings, exercises) { chartData(app.store, widget) }?.let { data -> MiniChart(data.title, data.points, data.unit, widget) }
                 }
             }
         }
@@ -307,7 +311,7 @@ private fun LiftedCard(history: List<Workout>, exercises: Map<Long, Exercise>) {
     var picked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val name = picked?.takeIf { it in names }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MiniChart(t("Peso levantado", "Weight lifted"), remember(history, exercises, name) { liftedSeries(history, exercises, name) }, "kg") { nav.go(Screen.Chart(if (name == null) "lifted" else "lifted:$name")) }
+        MiniChart(t("Peso levantado", "Weight lifted"), remember(history, exercises, name) { liftedSeries(history, exercises, name) }, "kg", if (name == null) "lifted" else "lifted:$name")
         if (names.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (listOf<String?>(null) + names).forEach { option -> FilterChip(option == name, { picked = option }, { Text(option ?: t("Todos", "All")) }, shape = RoundedCornerShape(13.dp)) }
         }
@@ -442,6 +446,15 @@ fun SettingsScreen() {
             Option(t("Importar pesos", "Import weights"), t("Un archivo CSV con una columna de fecha y otra de peso", "A CSV file with a date column and a weight column")) { pickWeights.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }
             val imported = history.count { it.source == FROM_STRONG }
             if (imported > 0) Option(t("Quitar lo importado de Strong", "Remove what came from Strong"), t("$imported entrenamientos", "$imported workouts")) { dialog = "unstrong" }
+            Section(t("Actualizaciones", "Updates"))
+            SwitchRow(t("Avisar de versiones nuevas", "Tell me about new versions"), t("Lo mira al abrir la app. Es lo único para lo que usa internet", "It looks when the app opens. It's all it uses the internet for"), prefs.checkUpdates) { on -> app.store.setPrefs { it.copy(checkUpdates = on) } }
+            val update by app.updates.state.collectAsStateWithLifecycle()
+            Option(t("Buscar actualizaciones", "Check for updates"), when (update) {
+                UpdateState.Checking -> t("Buscando…", "Looking…")
+                UpdateState.UpToDate -> t("Tienes la última versión, la ${BuildConfig.VERSION_NAME}", "You have the latest version, ${BuildConfig.VERSION_NAME}")
+                UpdateState.NoConnection -> t("No se ha podido mirar. Prueba con conexión", "It couldn't be checked. Try again when online")
+                else -> t("Tienes la ${BuildConfig.VERSION_NAME}", "You have ${BuildConfig.VERSION_NAME}")
+            }) { app.updates.check() }
             Section(t("Acerca de", "About"))
             Text(t("Los gráficos ampliados usan TradingView Lightweight Charts™, Copyright © 2025 TradingView, Inc., con licencia Apache 2.0. https://www.tradingview.com/", "Expanded charts use TradingView Lightweight Charts™, Copyright © 2025 TradingView, Inc., under the Apache 2.0 licence. https://www.tradingview.com/"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
