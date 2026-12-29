@@ -166,6 +166,7 @@ private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Wor
                 }
             }
         }
+        Spacer(Modifier.height(if (template.icon != null) 12.dp else 4.dp))
         Muted(lines.joinToString(", "), maxLines = 3)
         Spacer(Modifier.height(8.dp))
         Muted(if (last == null) t("Sin hacer todavía", "Not done yet") else t("Última vez: ${millisText(last.startedAt, "d MMM yyyy")}", "Last time: ${millisText(last.startedAt, "d MMM yyyy")}"))

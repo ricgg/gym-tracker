@@ -113,7 +113,8 @@ private fun Clock(elapsed: String, modifier: Modifier) {
 fun WorkoutHeader(workout: Workout, subtitle: String, onChange: (Workout) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp)) {
+    val gap = if (workout.icon != null) 10.dp else 0.dp
+    Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = gap)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (workout.icon != null) BadgeIcon(workout.icon, workout.color, modifier = Modifier.padding(end = 12.dp).clickable { dialog = "icon" })
             Text(workout.name, Modifier.weight(1f).clickable { dialog = "name" }, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -127,7 +128,7 @@ fun WorkoutHeader(workout: Workout, subtitle: String, onChange: (Workout) -> Uni
                 }
             }
         }
-        if (subtitle.isNotEmpty()) Muted(subtitle)
+        if (subtitle.isNotEmpty()) Muted(subtitle, Modifier.padding(top = gap))
         if (workout.note.isNotEmpty()) Text(workout.note, Modifier.clickable { dialog = "note" }.padding(vertical = 8.dp))
     }
     when (dialog) {
