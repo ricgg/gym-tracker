@@ -287,9 +287,23 @@ fun SummaryScreen(id: Long) {
             if (template == null) Confirm(t("¿Guardar como plantilla?", "Save as a template?"), t("Así podrás repetir este entrenamiento cuando quieras.", "So you can repeat this workout whenever you like."), t("Guardar", "Save"), onDismiss = { asked = true }) {
                 app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null)) }
             }
-            else if (differs(template, workout)) Confirm(t("¿Actualizar «${template.name}»?", "Update “${template.name}”?"), t("Hoy has hecho otras series, pesos o ejercicios. La plantilla puede quedarse con los de hoy.", "You did other sets, weights or exercises today. The template can take today's."), t("Actualizar", "Update"), onDismiss = { asked = true }) {
-                app.store.run { save(workout.restarted(Kind.TEMPLATE, 0, null).copy(id = template.id, name = template.name, note = template.note, folderId = template.folderId, icon = template.icon, color = template.color)) }
-            }
+            else if (differs(template, workout)) TemplateChoice(template, onKeep = { asked = true }) { change -> asked = true; app.store.run { save(change(workout)) } }
         }
     }
 }
+
+/** What becomes of the template after a session that did something else: nothing, its weights, or all of it. */
+@Composable
+private fun TemplateChoice(template: Workout, onKeep: () -> Unit, onChange: ((Workout) -> Workout) -> Unit) = AlertDialog(
+    onDismissRequest = onKeep,
+    title = { Text(t("¿Qué hago con «${template.name}»?", "What about “${template.name}”?")) },
+    text = { Text(t("Hoy no has hecho exactamente lo que decía la plantilla. Elijas lo que elijas, el entrenamiento queda en tu historial.", "You didn't do exactly what the template said today. Whatever you choose, the workout stays in your history.")) },
+    confirmButton = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val wide = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+            Button({ onChange(template::withWeightsOf) }, wide, shape = MaterialTheme.shapes.small) { Text(t("Actualizar solo los pesos", "Update the weights only")) }
+            FilledTonalButton({ onChange(template::replacedBy) }, wide, shape = MaterialTheme.shapes.small) { Text(t("Actualizar pesos y ejercicios", "Update weights and exercises")) }
+            OutlinedButton(onKeep, wide, shape = MaterialTheme.shapes.small) { Text(t("Dejarla como estaba", "Leave it as it was")) }
+        }
+    },
+)

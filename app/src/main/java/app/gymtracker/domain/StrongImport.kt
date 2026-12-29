@@ -14,7 +14,7 @@ const val FROM_STRONG = "strong"
 /** Strong's name for an exercise of the catalogue, by its English name there. Only for the very same exercise: two of Strong's must never share one here. */
 private val SAME = mapOf(
     "Lat Pulldown (Cable)" to "Lat Pulldown", "Chest Fly" to "Pec Deck", "Triceps Pushdown (Cable - Straight Bar)" to "Triceps Pushdown",
-    "Triceps Pushdown (Cable - Rope)" to "Triceps Pushdown (Rope)", "Iso-Lateral Row (Machine)" to "Row (Machine)", "Hammer Curl (Dumbbell)" to "Hammer Curl",
+    "Triceps Pushdown (Cable - Rope)" to "Triceps Pushdown (Rope)", "Hammer Curl (Dumbbell)" to "Hammer Curl",
     "Seated Leg Curl (Machine)" to "Seated Leg Curl", "Leg Extension (Machine)" to "Leg Extension", "Colgarse" to "Dead Hang", "Lying Leg Curl (Machine)" to "Lying Leg Curl",
     "Seated Row (Cable)" to "Seated Cable Row", "Preacher Curl (Dumbbell)" to "Preacher Curl", "Hip Adductor (Machine)" to "Hip Adduction (Machine)",
     "Hip Abductor (Machine)" to "Hip Abduction (Machine)", "Bicep Curl (Dumbbell)" to "Biceps Curl (Dumbbell)", "Bicep Curl (Barbell)" to "Biceps Curl (Barbell)",
@@ -29,30 +29,35 @@ private val SAME = mapOf(
 private class New(val es: String, val en: String, val part: BodyPart, val category: Category, val like: String?)
 
 private val NEW = mapOf(
-    "Lat Pulldown (Machine)" to New("Jalón al pecho (máquina)", "Lat Pulldown (Machine)", BodyPart.BACK, Category.MACHINE, "Lat Pulldown"),
+    "Lat Pulldown (Machine)" to New("Jalón al pecho (máquina)", "Lat Pulldown (Machine)", BodyPart.BACK, Category.MACHINE, "Lat Pulldown (Machine)"),
     "Lat Pulldown - Underhand (Cable)" to New("Jalón al pecho supino", "Underhand Lat Pulldown", BodyPart.BACK, Category.CABLE, "Close-Grip Lat Pulldown"),
-    "Bicep Curl (Machine)" to New("Curl de bíceps (máquina)", "Biceps Curl (Machine)", BodyPart.BICEPS, Category.MACHINE, "Preacher Curl"),
-    "Preacher Curl (Machine)" to New("Curl predicador (máquina)", "Preacher Curl (Machine)", BodyPart.BICEPS, Category.MACHINE, "Preacher Curl"),
-    "Preacher Curl (Barbell)" to New("Curl predicador (barra)", "Preacher Curl (Barbell)", BodyPart.BICEPS, Category.BARBELL, "Preacher Curl"),
-    "Triceps Extension (Cable)" to New("Extensión de tríceps sobre la cabeza (polea)", "Overhead Triceps Extension (Cable)", BodyPart.TRICEPS, Category.CABLE, "Overhead Triceps Extension"),
-    "Triceps Extension (Machine)" to New("Extensión de tríceps (máquina)", "Triceps Extension (Machine)", BodyPart.TRICEPS, Category.MACHINE, "Triceps Pushdown"),
-    "Triceps Pushdown (Machine)" to New("Empuje de tríceps (máquina)", "Triceps Pushdown (Machine)", BodyPart.TRICEPS, Category.MACHINE, "Triceps Pushdown"),
-    "Standing Calf Raise (Barbell)" to New("Elevación de gemelos de pie (barra)", "Standing Calf Raise (Barbell)", BodyPart.CALVES, Category.BARBELL, "Standing Calf Raise"),
-    "Standing Calf Raise (Dumbbell)" to New("Elevación de gemelos de pie (mancuernas)", "Standing Calf Raise (Dumbbell)", BodyPart.CALVES, Category.DUMBBELL, "Standing Calf Raise"),
-    "Incline Bench Press (Smith Machine)" to New("Press inclinado (multipower)", "Incline Bench Press (Smith Machine)", BodyPart.CHEST, Category.MACHINE, "Incline Bench Press (Barbell)"),
-    "Incline Chest Press (Machine)" to New("Press inclinado (máquina)", "Incline Chest Press (Machine)", BodyPart.CHEST, Category.MACHINE, "Chest Press (Machine)"),
-    "Reverse Curl (Dumbbell)" to New("Curl inverso (mancuernas)", "Reverse Curl (Dumbbell)", BodyPart.FOREARMS, Category.DUMBBELL, "Reverse Curl"),
-    "Seated Leg Press (Machine)" to New("Prensa de piernas sentado", "Seated Leg Press", BodyPart.QUADS, Category.MACHINE, "Leg Press"),
-    "Seated Palms Up Wrist Curl (Dumbbell)" to New("Curl de muñeca (mancuernas)", "Wrist Curl (Dumbbell)", BodyPart.FOREARMS, Category.DUMBBELL, "Wrist Curl"),
-    "Reverse Fly (Cable)" to New("Pájaros en polea", "Reverse Fly (Cable)", BodyPart.SHOULDERS, Category.CABLE, "Reverse Pec Deck"),
-    "Pullover (Dumbbell)" to New("Pullover (mancuerna)", "Pullover (Dumbbell)", BodyPart.BACK, Category.OTHER, null),
+    "Bicep Curl (Machine)" to New("Curl de bíceps (máquina)", "Biceps Curl (Machine)", BodyPart.BICEPS, Category.MACHINE, "Biceps Curl (Machine)"),
+    "Preacher Curl (Machine)" to New("Curl predicador (máquina)", "Preacher Curl (Machine)", BodyPart.BICEPS, Category.MACHINE, "Preacher Curl (Machine)"),
+    "Preacher Curl (Barbell)" to New("Curl predicador (barra)", "Preacher Curl (Barbell)", BodyPart.BICEPS, Category.BARBELL, "Preacher Curl (Barbell)"),
+    "Triceps Extension (Cable)" to New("Extensión de tríceps sobre la cabeza (polea)", "Overhead Triceps Extension (Cable)", BodyPart.TRICEPS, Category.CABLE, "Overhead Triceps Extension (Cable)"),
+    "Triceps Extension (Machine)" to New("Extensión de tríceps (máquina)", "Triceps Extension (Machine)", BodyPart.TRICEPS, Category.MACHINE, "Triceps Extension (Machine)"),
+    "Triceps Pushdown (Machine)" to New("Empuje de tríceps (máquina)", "Triceps Pushdown (Machine)", BodyPart.TRICEPS, Category.MACHINE, "Triceps Pushdown (Machine)"),
+    "Standing Calf Raise (Barbell)" to New("Elevación de gemelos de pie (barra)", "Standing Calf Raise (Barbell)", BodyPart.CALVES, Category.BARBELL, "Standing Calf Raise (Barbell)"),
+    "Standing Calf Raise (Dumbbell)" to New("Elevación de gemelos de pie (mancuernas)", "Standing Calf Raise (Dumbbell)", BodyPart.CALVES, Category.DUMBBELL, "Standing Calf Raise (Dumbbell)"),
+    "Incline Bench Press (Smith Machine)" to New("Press inclinado (multipower)", "Incline Bench Press (Smith Machine)", BodyPart.CHEST, Category.MACHINE, "Incline Bench Press (Smith Machine)"),
+    "Incline Chest Press (Machine)" to New("Press inclinado (máquina)", "Incline Chest Press (Machine)", BodyPart.CHEST, Category.MACHINE, "Incline Chest Press (Machine)"),
+    "Reverse Curl (Dumbbell)" to New("Curl inverso (mancuernas)", "Reverse Curl (Dumbbell)", BodyPart.FOREARMS, Category.DUMBBELL, "Reverse Curl (Dumbbell)"),
+    "Seated Leg Press (Machine)" to New("Prensa de piernas sentado", "Seated Leg Press", BodyPart.QUADS, Category.MACHINE, "Seated Leg Press"),
+    "Seated Palms Up Wrist Curl (Dumbbell)" to New("Curl de muñeca (mancuernas)", "Wrist Curl (Dumbbell)", BodyPart.FOREARMS, Category.DUMBBELL, "Wrist Curl (Dumbbell)"),
+    "Reverse Fly (Cable)" to New("Pájaros en polea", "Reverse Fly (Cable)", BodyPart.SHOULDERS, Category.CABLE, "Reverse Fly (Cable)"),
+    "Pullover (Dumbbell)" to New("Pullover (mancuerna)", "Pullover (Dumbbell)", BodyPart.BACK, Category.OTHER, "Pullover (Dumbbell)"),
     "Upper back" to New("Upper back", "Upper back", BodyPart.BACK, Category.MACHINE, "Row (Machine)"),
     "Lateral tumbado" to New("Lateral tumbado", "Lateral tumbado", BodyPart.SHOULDERS, Category.OTHER, null),
-    "Crunches Verticales" to New("Crunches verticales", "Vertical Crunch", BodyPart.CORE, Category.REPS, null),
+    "Crunches Verticales" to New("Crunches verticales", "Vertical Crunch", BodyPart.CORE, Category.REPS, "Vertical Crunch"),
     "Sit Up" to New("Abdominales", "Sit Up", BodyPart.CORE, Category.REPS, "Crunch"),
-    "Flat Leg Raise" to New("Elevación de piernas tumbado", "Lying Leg Raise", BodyPart.CORE, Category.REPS, null),
-    "Wrist Roller" to New("Rodillo de muñeca", "Wrist Roller", BodyPart.FOREARMS, Category.OTHER, null),
+    "Flat Leg Raise" to New("Elevación de piernas tumbado", "Lying Leg Raise", BodyPart.CORE, Category.REPS, "Lying Leg Raise"),
+    "Wrist Roller" to New("Rodillo de muñeca", "Wrist Roller", BodyPart.FOREARMS, Category.OTHER, "Wrist Roller"),
 )
+
+/** Sessions from Strong with one exercise put in the place of another, for one that was matched wrongly; only those that change. */
+fun rematched(workouts: List<Workout>, from: Long, to: Long): List<Workout> =
+    workouts.filter { w -> w.source == FROM_STRONG && w.exercises.any { it.exerciseId == from } }
+        .map { w -> w.copy(exercises = w.exercises.map { if (it.exerciseId == from) it.copy(exerciseId = to) else it }) }
 
 /** Split at the separators, minding quotes, which may hold line breaks. */
 fun parseCsv(text: String): List<List<String>> {
@@ -137,7 +142,7 @@ fun readStrong(text: String, exercises: Collection<Exercise>, englishNames: Map<
     val created = mutableListOf<Exercise>()
     val found = rows.groupBy { it.text("Exercise", "Exercise Name") }.filterKeys { it.isNotEmpty() }.mapValues { (name, theirs) ->
         val new = NEW[name]
-        byName[(SAME[name] ?: name).lowercase()] ?: new?.let { byName[t(it.es, it.en).lowercase()] } ?: Exercise(
+        byName[(SAME[name] ?: name).lowercase()] ?: new?.let { byName[it.es.lowercase()] ?: byName[it.en.lowercase()] } ?: Exercise(
             id = -1L - created.size, name = new?.let { t(it.es, it.en) } ?: name, custom = true,
             bodyPart = new?.part ?: guessPart(name), category = new?.category ?: guessCategory(name, theirs), drawing = new?.like?.let { byEnglish[it] },
         ).also { created += it }

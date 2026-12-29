@@ -25,7 +25,7 @@ Estudio de una sesión real hecha en Strong para Android el 28 de diciembre de 2
 ## Al terminar
 
 - Solo se guardan las series marcadas. Si alguna tiene datos y no está marcada, la app pregunta.
-- Resumen con el número de entrenamiento y los récords, y la opción de guardarlo como plantilla o actualizar la suya.
+- Resumen con el número de entrenamiento y los récords, y la opción de guardarlo como plantilla. Si venía de una y hoy fue distinto, hay tres botones: actualizar solo sus pesos, pesos y ejercicios, o dejarla como estaba.
 - El historial va por meses, con duración, volumen y récords. La ficha enseña el 1RM de cada serie y qué récords batió.
 - El calendario de Strong pone una marca pequeña en los días entrenados. Aquí el día entero va en verde y al tocarlo se ve lo que se hizo.
 

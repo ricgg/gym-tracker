@@ -18,10 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gymtracker.domain.*
+import app.gymtracker.data.searchable
 import java.text.Collator
-import java.text.Normalizer
-
-private fun plain(text: String) = Normalizer.normalize(text.lowercase(Lang.locale), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
 
 /** The filterable list both the tab and the picker show. */
 @Composable
@@ -35,12 +33,13 @@ private fun ExerciseList(chosen: Set<Long>, modifier: Modifier, onClick: (Exerci
     var byUse by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
     val uses = remember(history) { history.flatMap { w -> w.exercises.map { it.exerciseId }.distinct() }.groupingBy { it }.eachCount() }
+    val texts = remember(exercises) { exercises.mapValues { searchable(it.value) } }
     val shown = remember(exercises, query, part, category, byUse, uses) {
-        val words = plain(query).split(' ').filter { it.isNotEmpty() }
         val names = compareBy<Exercise, String>(Collator.getInstance(Lang.locale)) { it.name }
         exercises.values
-            .filter { e -> !e.archived && (part == null || e.bodyPart == part) && (category == null || e.category == category) && plain(e.name).let { n -> words.all { it in n } } }
+            .filter { e -> !e.archived && (part == null || e.bodyPart == part) && (category == null || e.category == category) }
             .sortedWith(if (byUse) compareByDescending<Exercise> { uses[it.id] ?: 0 }.then(names) else names)
+            .let { search(query, it) { e -> texts.getValue(e.id) } }
     }
     Column(modifier) {
         OutlinedTextField(
@@ -115,7 +114,7 @@ fun ExerciseFormScreen(id: Long?, onBack: () -> Unit, onSaved: (Long) -> Unit) {
     var how by remember { mutableStateOf(existing?.instructions.orEmpty()) }
     var dialog by remember { mutableStateOf<String?>(null) }
     val used = existing != null && app.store.history.value.any { w -> w.exercises.any { it.exerciseId == id } }
-    val taken = app.store.exercises.value.values.any { it.id != id && !it.archived && plain(it.name) == plain(name.trim()) }
+    val taken = app.store.exercises.value.values.any { it.id != id && !it.archived && plainText(it.name) == plainText(name.trim()) }
     Page(if (id == null) t("Crear ejercicio", "Create exercise") else t("Editar ejercicio", "Edit exercise"), onBack, {
         TextButton({
             val base = existing ?: Exercise(name = "", bodyPart = part!!, category = category!!, custom = true)

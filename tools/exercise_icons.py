@@ -517,6 +517,94 @@ def machinecrunch():
     L("g", 6, (10, 78), (70, 78)); L("g", 5, (18, 80), (18, 93)); L("g", 5, (62, 80), (62, 93)); L("g", 4, (90, 93), r); L("g", 4, (4, 78), h); L("e", 6, plus(h, (-5, -3)), plus(h, (5, 3)))
     L("b", 14, mid, hip); L("b", 13, s, mid); L("m", 8.5, (44, 64), (57, 63.5)); L("b", 11, hip, k); L("b", 8, k, n, plus(n, (4, -8))); C("e", 6, *r); C("b", 7.5, *plus(s, v((-7, -14), (-13, -4)))); L("b", 7, plus(s, (1, -2)), e, h)
 d(machinecrunch)
+# 119-120 lat pulldown machines: levers, neither cable nor a bar from hand to hand
+def grip(x, y): L("e", 7, (x - 5, y), (x + 5, y))
+def freearms():
+    """A lever for each hand, so one goes down while the other goes up."""
+    a, b = v((19, 19), (18, 45)), v((82, 45), (81, 19)); L("g", 7, (32, 70), (68, 70))
+    for post, pivot, h in ((3, (6, 33), a), (97, (94, 33), b)): L("g", 5, (post, 20), (post, 92)); L("g", 5, pivot, h); C("e", 6, *pivot)
+    front(v((22, 38), (17, 60)), a, v((83, 60), (78, 38)), b, hl="lats", legs="sit", head=(50, 30), y=44, mid=lambda: (grip(*a), grip(*b)))
+d(freearms)
+def yoke():
+    """Both hands move one frame, which joins them overhead; between the grips there is nothing."""
+    h = v((18, 19), (18, 45)); y = h[1]; L("g", 7, (32, 70), (68, 70)); L("g", 6, (50, v(0, 0)), (50, y - 17)); L("g", 6, (h[0], y), (h[0] + 5, y - 17), (95 - h[0], y - 17), (100 - h[0], y))
+    front(v((22, 38), (17, 60)), h, hl="lats", legs="sit", head=(50, 30), y=44, mid=lambda: (grip(*h), grip(100 - h[0], y)))
+d(yoke)
+# 121 iso-lateral row: sitting tall with a narrow grip and no chest pad, leaning back a little with the pull
+def isorow():
+    h, s = v((50, 47), (73, 43)), v((32, 34), (39, 33)); g = plus(h, (4, 0)); pivot = (88, 90)
+    L("g", 5, pivot, g); C("e", 8, *plus(pivot, ((g[0] - pivot[0]) * .5, (g[1] - pivot[1]) * .5))); L("g", 6, (76, 74), (82, 91))
+    side((39, 61), (60, 60), (70, 80), s, v((31, 16), (42, 15)), v((26, 48), (54, 50)), h, "back", mid=F(L, "e", 6, plus(g, (0, -6)), plus(g, (0, 6))), toe=(77, 72))
+d(F(seat, 36, False), isorow)
+# 122-140 the same movement with other equipment
+def lever(c, r, a, b):
+    """The arm of a machine that turns where the elbow bends."""
+    p = polar(c, r, a, b); L("g", 5, c, p); C("e", 5, *c); return p
+def preach(load): side((31, 61), (52, 66), (52, 88), (40, 34), (46, 17), (64, 55), polar((64, 55), 19.7, -60, 45), "upper", mid=load)
+preachpad = [F(L, "e", 8, (52, 44), (70, 64)), F(L, "g", 5, (64, 60), (64, 91)), F(seat, 28, False)]
+d(*preachpad, F(preach, lambda: plate(*polar((64, 55), 21, -60, 45), 11)))
+def preachlever(): p = lever((66, 57), 24, -60, 45); L("e", 6, polar(p, 6, 0), polar(p, 6, 180)); L("g", 5, (66, 57), (88, 66)); L("e", 8, (88, 58), (88, 78)); L("g", 4, (88, 80), (88, 91))
+d(*preachpad, F(preach, preachlever))
+def armmachine(e, a, b, pad):
+    def m(): L("e", 8, *pad); p = lever(e, 23, a, b); L("e", 6, polar(p, 5, v(a, b) + 90), polar(p, 5, v(a, b) - 90))
+    side((37, 61), (61, 62), (62, 87), (34, 34), (38, 16), e, polar(e, 19, a, b), "upper", mid=m)
+d(F(seat, 34, False), F(L, "g", 5, (56, 56), (56, 91)), F(armmachine, (57, 45), -105, 12, ((46, 52), (62, 52))))
+d(F(seat, 34), F(L, "g", 5, (58, 60), (58, 91)), F(armmachine, (57, 50), 24, -108, ((46, 51), (63, 59))))
+def dipmachine():
+    h = v((49, 66), (51, 45)); L("g", 5, (14, 58), plus(h, (10, 0))); C("e", 6, 14, 58)
+    seated(v((29, 50), (24, 46)), h, "upper", F(L, "e", 6, plus(h, (-3, 0)), plus(h, (10, 0))), sho=(37, 34))
+d(F(seat, 36, False), F(L, "g", 5, (14, 58), (14, 92)), dipmachine)
+def overheadcable():
+    """Leaning away from a low pulley, with the rope coming up behind the back."""
+    e = (64, 17); h = polar(e, 18.4, 178, 292); low = (9, 88); n = math.dist(h, low); p = lambda r: (h[0] + (low[0] - h[0]) * r / n, h[1] + (low[1] - h[1]) * r / n)
+    cable(low, p(17)); L("e", 3.5, p(17), h); C("e", 4.5, *p(17))
+    side((43, 56), (55, 71), (55, 89), (55, 34), (64, 19), e, h, "upper", back=((38, 72), (30, 88)), mid=F(C, "e", 5.5, *h))
+d(F(L, "g", 5, (8, 40), (8, 92)), overheadcable)
+def calffree(barbell):
+    k = v(0, 7); m = lambda x, y: (x, y + k); e, h = (m(52, 42), m(43, 28)) if barbell else (m(49, 45), m(49, 59))
+    if barbell: plate(*m(41, 26))
+    side(m(48, 50), (50, 66 + k), v((47, 81), (46, 90)), m(48, 29), m(51, 12), e, h, "calf", toe=(56, 88), mid=lambda: None if barbell else bell(*m(49, 64), 8))
+block = F(L, "g", 6, (52, 92), (74, 92))
+d(block, F(calffree, True))
+d(block, F(calffree, False))
+d(F(L, "g", 3.5, (44, 2), (44, 92)), lambda: press((44, 15), (44, 31), (47, 28), (57, 42), "chest", plate, 28, 0))
+d(F(curl, lambda x, y, a: dumbbell(x + 1, y - 1, a + 89, 8), "fore", -5, -28, 78, 19.2), lo=-.2)
+def legpressseated():
+    a = v((79, 58), (64, 58)); L("g", 5, (54, 91), (94, 91)); L("g", 5, plus(a, (9, 6)), (a[0] + 9, 91)); L("e", 7, plus(a, (9, -16)), plus(a, (9, 10)))
+    side((35, 63), v((58, 52), (54, 36)), a, (25, 36), (24, 18), (32, 52), (42, 64), "thigh", toe=plus(a, (3, -10)))
+d(F(L, "g", 6, (28, 74), (46, 74)), F(L, "g", 5, (36, 76), (36, 91)), F(L, "g", 6, (22, 70), (11, 30)), legpressseated)
+d(F(seat, 26, False), lambda: side((30, 61), (56, 61), (57, 87), (34, 34), (38, 16), (40, 53), (62, 53), "fore", mid=F(bell, *polar((61, 53), 7, -23, 60), 7)))
+def cablefly():
+    h = v((8, 33), (45, 41)); cable((95, 8), h); cable((5, 8), mir(h)); front(v((21, 37), (27, 48)), h, hl="shoulder", mid=lambda: (C("e", 4.5, *h), C("e", 4.5, *mir(h))))
+d(cablefly)
+def inclinemachine():
+    h = v((68, 27), (52, 38)); L("g", 5, (88, 90), plus(h, (2, 2))); C("e", 7, *v((80, 64), (74, 70)))
+    side((41, 62), (64, 62), (65, 86), (32, 36), (30, 18), v((50, 36), (42, 52)), h, "chest", mid=F(L, "e", 6, plus(h, (-3, -5)), plus(h, (5, 5))))
+d(F(L, "g", 6, (34, 73), (58, 73)), F(L, "g", 5, (46, 75), (46, 91)), F(L, "g", 6, (30, 70), (18, 30)), inclinemachine)
+def lyingraise(): a = lambda r: polar((50, 81), r, -82, -7); L("b", 11, (50, 81), a(23)); L("b", 8, a(23), a(42), plus(a(42), polar((0, 0), 7, v(-20, 60) - 70)))
+d(floor, F(L, "b", 14, (26, 82), (49, 81)), F(L, "m", 8.5, (35, 78), (48, 77)), F(C, "b", 7.5, 11, 79), lyingraise, F(L, "b", 7, (27, 82), (38, 87), (52, 88)))
+def isolegs():
+    """A plate for each foot, pushed almost level and a little upwards, one leg at a time."""
+    near, far = v((78, 53), (62, 60)), v((62, 56), (78, 49))
+    def plateof(a, c, x):
+        p = plus(a, (8, -3)); L("g", 5, p, (x, 88)); C("e", 7, (p[0] + x) / 2, (p[1] + 88) / 2); L(c, 6, plus(p, (-2, -11)), plus(p, (2, 10)))
+    plateof(far, "g", 96)
+    side((35, 65), v((58, 52), (54, 38)), near, (25, 38), (24, 20), (32, 54), (42, 66), "thigh", toe=plus(near, (2, -10)), back=(v((54, 36), (58, 48)), far, plus(far, (2, -10))), mid=F(plateof, near, "e", 92))
+d(F(L, "g", 6, (28, 76), (46, 76)), F(L, "g", 5, (36, 78), (36, 91)), F(L, "g", 6, (22, 72), (11, 32)), F(L, "g", 5, (54, 91), (98, 91)), isolegs)
+def verticalcrunch():
+    """Upright, held by the forearms with the back on the pad, bringing the knees up to the chest."""
+    hip = v((44, 55), (47, 54)); ankle = v((45, 87), (67, 56)); sho = (42, 27)
+    L("e", 6, (40, 47), (64, 45)); L("e", 6, (64, 45), (64, 34)); L("b", 7, sho, (43, 41), (61, 39))
+    side(hip, v((51, 70), (64, 39)), ankle, sho, v((44, 10), (48, 11)), sho, sho, "", toe=plus(ankle, v((8, 1), (8, 5))))
+    L("m", 9, v((45, 36), (46, 36)), v((47, 53), (49, 51)))
+d(F(L, "g", 5, (26, 8), (26, 92)), F(L, "g", 5, (16, 92), (56, 92)), F(L, "e", 7, (31, 20), (31, 56)), F(L, "g", 4, (28, 50), (42, 47)), verticalcrunch)
+def pullover():
+    s = (36, 59); h = polar(s, 37, v(-80, -168)); side((60, 61), (76, 60), (77, 87), s, (21, 57), polar(s, 19, v(-72, -160)), h, "back", mid=F(bell, *h, 8))
+d(F(L, "g", 6, (16, 71), (62, 71)), F(L, "g", 5, (24, 74), (24, 91)), F(L, "g", 5, (54, 74), (54, 91)), pullover)
+def wristroller():
+    h = (81, 35); L("g", 2.4, h, (81, v(82, 50))); plate(81, v(84, 52), 9); C("e", 5, *h)
+    standing((64, 38), h, "fore")
+d(wristroller)
 
 
 NAMES = [l.split("|")[0] for l in open(os.path.join(os.path.dirname(__file__), "../app/src/main/java/app/gymtracker/data/Seed.kt"), encoding="utf8").read().split('"""')[1].strip().split("\n")]

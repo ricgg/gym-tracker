@@ -120,6 +120,28 @@ Swimming|Log the total distance.
 Warm-up|About 10 easy minutes on the treadmill, bike or elliptical before the weights.
 Distance Run|Log the kilometres and the time.
 Crunch putero|Lying on the machine, legs held and arms back on the handles. Your back stays straight on the pad: bring your head, upper chest and arms forward until elbows and knees meet, and return slowly.
+Lat Pulldown (Machine, Free Arms)|Each hand moves its own lever. Bring your elbows down to your sides, together or in turns, and rise under control.
+Lat Pulldown (Machine)|Both levers move as one, with no bar between your hands. Chest up, bring your elbows down to your sides.
+Iso-Lateral Row (Machine)|Seated with your back straight and a narrow grip. Lean back a little as you drive your elbows back, and return by straightening your arms.
+Preacher Curl (Barbell)|Arms on the pad. Lower the bar until almost straight, without lifting your elbows.
+Preacher Curl (Machine)|Line your elbows up with the machine's pivot. Curl fully and lower slowly.
+Biceps Curl (Machine)|Arms resting in front at chest height. Bring your hands to your shoulders.
+Triceps Extension (Machine)|Elbows resting and still. Straighten your arms fully and return under control.
+Triceps Pushdown (Machine)|Seated, push the handles down beside your body until your arms are straight.
+Overhead Triceps Extension (Cable)|Facing away from a low pulley, leaning slightly, one end of the rope in each hand. The rope comes up behind your back: straighten your arms upwards.
+Standing Calf Raise (Barbell)|Bar on your back and toes on a step. Drop the heel and rise onto your toes.
+Standing Calf Raise (Dumbbell)|Dumbbells at your sides and toes on a step. Pause at the top.
+Incline Bench Press (Smith Machine)|Bench at about 30° with a guided bar. Lower to the upper chest.
+Reverse Curl (Dumbbell)|A curl with your palms down and your elbows still.
+Seated Leg Press|Back against the pad. Push the platform without locking your knees.
+Wrist Curl (Dumbbell)|Forearms on your thighs, palms up. Move only the wrist.
+Reverse Fly (Cable)|Cables crossed at shoulder height. Open your arms backwards.
+Incline Chest Press (Machine)|Press up and forward without lifting your back off the pad.
+Lying Leg Raise|Lower back on the floor. Lower your legs without letting them touch.
+Iso-Lateral Leg Press (Machine)|Seated, with a plate for each foot. Push almost level, one leg at a time or both together, without locking your knees.
+Vertical Crunch|Body upright, resting on your forearms with your back on the pad. Bring your knees up to your chest, curling your abs, and lower slowly.
+Pullover (Dumbbell)|Lying on the bench, take the dumbbell behind your head with your arms almost straight and return over your chest.
+Wrist Roller|Arms in front. Wind the rope by turning your wrists until the weight is up, and lower it slowly.
 """
 
 internal val EXAMPLES_ENGLISH = mapOf(

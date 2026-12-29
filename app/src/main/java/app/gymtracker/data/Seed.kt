@@ -122,6 +122,28 @@ Natación|CARDIO|CARDIO|Apunta la distancia total.
 Calentamiento|CARDIO|TIME_SPEED|Unos 10 minutos suaves en la cinta, la bici o la elíptica antes de las pesas.
 Correr con distancia|CARDIO|CARDIO|Apunta los kilómetros y el tiempo.
 Crunch putero|CORE|MACHINE|Tumbado en la máquina, con las piernas sujetas y agarrado con los brazos atrás. La espalda se queda recta y apoyada: lleva hacia delante la cabeza, la parte alta del pecho y los brazos hasta juntar codos y rodillas, y vuelve despacio.
+Jalón al pecho (máquina, brazos libres)|BACK|MACHINE|Cada mano mueve su propia palanca. Baja los codos hacia los costados, a la vez o alternando, y sube con control.
+Jalón al pecho (máquina)|BACK|MACHINE|Las dos palancas van unidas, sin barra entre las manos. Saca pecho y lleva los codos hacia los costados.
+Remo isolateral (máquina)|BACK|MACHINE|Sentado con la espalda recta y agarre estrecho. Échate un poco hacia atrás mientras llevas los codos atrás, y vuelve estirando los brazos.
+Curl predicador (barra)|BICEPS|BARBELL|Brazos apoyados en el banco. Baja la barra casi hasta estirarlos, sin despegar los codos.
+Curl predicador (máquina)|BICEPS|MACHINE|Alinea los codos con el eje de la máquina. Sube del todo y baja despacio.
+Curl de bíceps (máquina)|BICEPS|MACHINE|Brazos apoyados delante, a la altura del pecho. Lleva las manos hacia los hombros.
+Extensión de tríceps (máquina)|TRICEPS|MACHINE|Codos apoyados y quietos. Estira los brazos del todo y vuelve frenando.
+Empuje de tríceps (máquina)|TRICEPS|MACHINE|Sentado, empuja los agarres hacia abajo junto al cuerpo hasta estirar los brazos.
+Extensión de tríceps sobre la cabeza (polea)|TRICEPS|CABLE|De espaldas a la polea baja, algo inclinado y con un extremo de la cuerda en cada mano. La cuerda sube por detrás de la espalda: estira los brazos hacia arriba.
+Elevación de gemelos de pie (barra)|CALVES|BARBELL|Barra en la espalda y puntas en un escalón. Baja el talón y sube de puntillas.
+Elevación de gemelos de pie (mancuernas)|CALVES|DUMBBELL|Mancuernas a los lados y puntas en un escalón. Pausa arriba.
+Press inclinado (multipower)|CHEST|MACHINE|Banco a unos 30° con la barra guiada. Baja a la parte alta del pecho.
+Curl inverso (mancuernas)|FOREARMS|DUMBBELL|Curl con las palmas hacia abajo y los codos quietos.
+Prensa de piernas sentado|QUADS|MACHINE|Espalda pegada al respaldo. Empuja la plataforma sin bloquear las rodillas.
+Curl de muñeca (mancuernas)|FOREARMS|DUMBBELL|Antebrazos en los muslos y palmas arriba. Mueve solo la muñeca.
+Pájaros en polea|SHOULDERS|CABLE|Cables cruzados a la altura del hombro. Abre los brazos hacia atrás.
+Press inclinado (máquina)|CHEST|MACHINE|Empuja hacia arriba y adelante sin despegar la espalda.
+Elevación de piernas tumbado|CORE|REPS|Zona lumbar pegada al suelo. Baja las piernas sin que toquen.
+Prensa de piernas isolateral (máquina)|QUADS|MACHINE|Sentado, con un plato para cada pie. Empuja casi en horizontal, con una pierna o con las dos a la vez, sin bloquear las rodillas.
+Crunches verticales|CORE|REPS|Cuerpo en vertical, apoyado en los antebrazos y con la espalda en el respaldo. Sube las rodillas hacia el pecho encogiendo el abdomen y baja despacio.
+Pullover (mancuerna)|BACK|OTHER|Tumbado en el banco, lleva la mancuerna por detrás de la cabeza con los brazos casi rectos y vuelve sobre el pecho.
+Rodillo de muñeca|FOREARMS|OTHER|Brazos al frente. Enrolla la cuerda girando las muñecas hasta subir el peso y bájalo despacio.
 """
 
 private val TEN_MINUTES = setOf("Correr", "Cinta de correr", "Calentamiento", "Stairmaster (subir escaleras)")
@@ -155,7 +177,7 @@ fun seedTemplates(folderId: Long): List<Workout> = EXAMPLES.map { example ->
 private val english: Map<Long, Pair<String, String>> =
     CATALOGUE_ENGLISH.trim().lines().mapIndexed { i, line -> (i + 1L) to line.split("|").let { it[0] to it[1] } }.toMap()
 private val byId = seedExercises.associateBy { it.id }
-private val spanishExamples = EXAMPLES_ENGLISH.entries.associate { it.value to it.key }
+internal val spanishExamples = EXAMPLES_ENGLISH.entries.associate { it.value to it.key }
 
 val englishNames: Map<Long, String> = english.mapValues { it.value.first }
 
@@ -168,6 +190,13 @@ fun localized(exercise: Exercise): Exercise {
         name = if (exercise.name == es.name || exercise.name == nameEn) t(es.name, nameEn) else exercise.name,
         instructions = if (exercise.instructions == es.instructions || exercise.instructions == howEn) t(es.instructions, howEn) else exercise.instructions,
     )
+}
+
+/** What the search looks at: also the name in the other language, the muscle, the equipment and how it is done. */
+fun searchable(exercise: Exercise): Searchable {
+    val seed = byId[exercise.id] ?: byId[exercise.drawing]?.takeIf { exercise.name == it.name || exercise.name == englishNames[it.id] }
+    val named = seed?.let { listOf(it.name, english.getValue(it.id).first, it.instructions, english.getValue(it.id).second) }.orEmpty()
+    return Searchable(exercise.name, named + exercise.bodyPart.label + exercise.category.label + exercise.instructions)
 }
 
 /** The same for the names of the example templates and their folder. */

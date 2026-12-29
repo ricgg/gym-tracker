@@ -1,5 +1,7 @@
 package app.gymtracker.domain
 
+import kotlin.random.Random
+
 import java.util.concurrent.atomic.AtomicLong
 
 private val lastUid = AtomicLong(System.currentTimeMillis() * 1000)
@@ -65,6 +67,31 @@ fun Workout.replaceExercise(entryUid: Long, exercise: Exercise): Workout = edit(
     })
 }
 
+/**
+ * The same workout with one or two exercises, at random, swapped for others of the same muscle that are
+ * logged the same way. The sets and repetitions stay and the weight is left for that exercise's last one.
+ */
+fun Workout.spicedUp(catalogue: Collection<Exercise>, random: Random = Random): Workout {
+    val byId = catalogue.associateBy { it.id }
+    val used = exercises.map { it.exerciseId }.toMutableSet()
+    fun similar(entry: ExerciseEntry): List<Exercise> {
+        val now = byId[entry.exerciseId] ?: return emptyList()
+        return catalogue.filter { !it.archived && it.id !in used && it.bodyPart == now.bodyPart && it.category.fields == now.category.fields }
+    }
+    var spiced = this
+    var left = random.nextInt(1, 3)
+    for (entry in exercises.shuffled(random)) {
+        if (left == 0) break
+        val other = similar(entry).randomOrNull(random) ?: continue
+        used += other.id
+        left--
+        spiced = spiced.replaceExercise(entry.uid, other).edit(entry.uid) { e ->
+            e.copy(sets = e.sets.zip(entry.sets) { new, old -> new.copy(reps = old.reps, seconds = old.seconds) })
+        }
+    }
+    return spiced
+}
+
 /** Fills what was left empty from the last time, as ticking a set does. */
 fun SetEntry.filledFrom(previous: SetEntry?): SetEntry = copy(
     weight = weight ?: previous?.weight, reps = reps ?: previous?.reps,
@@ -96,6 +123,28 @@ fun Workout.restarted(kind: Kind, at: Long, templateId: Long?): Workout = Workou
     folderId = if (kind == Kind.TEMPLATE) folderId else null, icon = icon, color = color,
     exercises = exercises.map { e -> e.copy(uid = newUid(), sets = e.sets.map { it.copy(uid = newUid(), done = false, rpe = null, runningSince = null) }) },
 )
+
+/**
+ * The template with today's weights (or speeds) and nothing else changed: same exercises, sets and
+ * repetitions. Warm-ups take them from warm-ups; a set or an exercise not done today keeps its own.
+ */
+fun Workout.withWeightsOf(session: Workout): Workout {
+    val done = session.exercises.groupBy { it.exerciseId }.mapValues { it.value.toMutableList() }
+    return copy(exercises = exercises.map { entry ->
+        val today = done[entry.exerciseId]?.removeFirstOrNull() ?: return@map entry
+        val (warmups, working) = today.sets.filter { it.done }.partition { it.type == SetType.WARMUP }
+        var warmup = 0
+        var work = 0
+        entry.copy(sets = entry.sets.map { set ->
+            val now = if (set.type == SetType.WARMUP) warmups.getOrNull(warmup++) else working.getOrNull(work++)
+            set.copy(weight = now?.weight ?: set.weight, kmh = now?.kmh ?: set.kmh)
+        })
+    })
+}
+
+/** The template turned into what the session did, under its own name, note, folder and icon. */
+fun Workout.replacedBy(session: Workout): Workout =
+    session.restarted(Kind.TEMPLATE, 0, null).copy(id = id, name = name, note = note, folderId = folderId, icon = icon, color = color)
 
 /** Whether a session did other exercises or sets than its template, so it may be worth updating. */
 fun differs(template: Workout, session: Workout): Boolean {

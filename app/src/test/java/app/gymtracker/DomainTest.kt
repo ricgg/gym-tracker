@@ -305,9 +305,10 @@ class StrongImportTest {
         assertNull(push.sets.single().weight)
         assertEquals(45, hang.sets.single().seconds)
         assertEquals("Dead Hang", app.gymtracker.data.englishNames[hang.exerciseId])
-        assertEquals(listOf("Jalón al pecho (máquina)", "Algo mío"), created.map { it.name })
-        assertEquals("Lat Pulldown", app.gymtracker.data.englishNames[created[0].drawing])
-        assertEquals("Asiento 5\nSubir a \"55\"", notes[created[0].id])
+        assertEquals(listOf("Algo mío"), created.map { it.name })
+        val pulldown = workouts[1].exercises[0].exerciseId
+        assertEquals("Lat Pulldown (Machine)", app.gymtracker.data.englishNames[pulldown])
+        assertEquals("Asiento 5\nSubir a \"55\"", notes[pulldown])
     }
 
     @Test fun `importing twice adds nothing and other files are refused`() {
@@ -319,7 +320,7 @@ class StrongImportTest {
     }
 
     @Test fun `no two of Strong's exercises end up as one`() {
-        val names = listOf("Lat Pulldown (Machine)", "Lat Pulldown (Cable)", "Triceps Extension (Cable)", "Triceps Extension (Machine)", "Triceps Extension (Dumbbell)", "Triceps Pushdown (Machine)",
+        val names = listOf("Iso-Lateral Row (Machine)", "Seated Row (Cable)", "Row (Machine)", "Lat Pulldown (Machine)", "Lat Pulldown (Cable)", "Triceps Extension (Cable)", "Triceps Extension (Machine)", "Triceps Extension (Dumbbell)", "Triceps Pushdown (Machine)",
             "Triceps Pushdown (Cable - Straight Bar)", "Preacher Curl (Machine)", "Preacher Curl (Dumbbell)", "Preacher Curl (Barbell)", "Bicep Curl (Machine)", "Bicep Curl (Dumbbell)", "Chest Fly", "Chest Fly (Dumbbell)", "Crunch", "Crunches puteros", "Crunches Verticales")
         val done = read(head + names.joinToString("\n") { "2025-01-10 18:00:00,(+01:00),x,60,,$it,1,5,5,,,,,," })
         assertEquals(names.size, done.workouts.single().exercises.map { it.exerciseId }.toSet().size)
@@ -348,5 +349,102 @@ class StrongImportTest {
         assertEquals(monday.plusDays(1).withHour(8).withMinute(30), every.next(monday.withHour(8).withMinute(30)))
         assertEquals(LocalDateTime.of(2027, 1, 1, 8, 30), every.copy(days = listOf(5)).next(monday))
         assertEquals(monday.plusDays(7).withHour(8).withMinute(30), every.copy(days = listOf(1)).next(monday.withHour(9)))
+    }
+
+    @Test fun `rematching touches only what came from Strong`() {
+        val strong = session(1, 1, squat, done(50.0, 5), done(55.0, 5)).copy(source = FROM_STRONG)
+        val own = session(2, 2, squat, done(60.0, 5))
+        val moved = rematched(listOf(strong, own), squat.id, press.id)
+        assertEquals(listOf(1L), moved.map { it.id })
+        assertEquals(press.id, moved.single().exercises.single().exerciseId)
+        assertEquals(strong.exercises.single().sets, moved.single().exercises.single().sets)
+    }
+
+    @Test fun `a template can take today's weights and nothing else`() {
+        fun set(kg: Double?, reps: Int?, type: SetType = SetType.NORMAL) = SetEntry(newUid(), type, kg, reps)
+        val template = Workout(7, Kind.TEMPLATE, "Pierna", folderId = 3, icon = "legs", exercises = listOf(
+            ExerciseEntry(1, squat.id, sets = listOf(set(40.0, 10, SetType.WARMUP), set(100.0, 5), set(100.0, 5), set(100.0, 5))),
+            ExerciseEntry(2, press.id, sets = listOf(set(20.0, 10))),
+        ))
+        val today = session(9, 5, squat, done(50.0, 8, SetType.WARMUP), done(105.0, 4), done(107.5, 3)).let { w ->
+            w.copy(exercises = w.exercises + ExerciseEntry(3, plank.id, sets = listOf(SetEntry(4, seconds = 60, done = true))))
+        }
+        val weights = template.withWeightsOf(today)
+        assertEquals(listOf(50.0, 105.0, 107.5, 100.0), weights.exercises[0].sets.map { it.weight })
+        assertEquals(template.exercises[0].sets.map { it.reps to it.uid }, weights.exercises[0].sets.map { it.reps to it.uid })
+        assertEquals(template.exercises[1], weights.exercises[1])
+        assertEquals(2, weights.exercises.size)
+
+        val all = template.replacedBy(today)
+        assertEquals(listOf(squat.id, plank.id), all.exercises.map { it.exerciseId })
+        assertEquals(listOf(7L, "Pierna", 3L, "legs", Kind.TEMPLATE), listOf(all.id, all.name, all.folderId, all.icon, all.kind))
+        assertFalse(differs(all, today))
+        assertTrue(all.exercises.all { e -> e.sets.none { it.done } })
+    }
+
+    @Test fun `the search forgives spelling`() {
+        val all = app.gymtracker.data.seedExercises
+        fun first(query: String, n: Int = 1) = search(query, all, { app.gymtracker.data.searchable(it) }).take(n).map { it.name }
+        assertEquals(all.size, search("  ", all, { app.gymtracker.data.searchable(it) }).size)
+        for (typed in listOf("crunch putero", "crunh putero", "cruch puterro", "crunchputero")) assertEquals(typed, listOf("Crunch putero"), first(typed))
+        for (typed in listOf("sentadiya", "centadilla", "sentadlila", "setadilla")) assertTrue(typed, "Sentadilla" in first(typed).single())
+        for (typed in listOf("jalon", "halon al pecho", "jalon pehco")) assertTrue(typed, "Jalón" in first(typed).single())
+        for (typed in listOf("dominada", "dominasdas", "dominadsa")) assertTrue(typed, "ominada" in first(typed).single())
+        assertTrue(first("biseps", 5).all { it.contains("curl", true) || it.contains("bíceps", true) })
+        assertTrue("Extensión de tríceps sobre la cabeza (polea)" in first("triceps cuerda", 3))
+        assertTrue("Extensión de tríceps sobre la cabeza (polea)" in first("trisep querda", 3))
+        assertTrue("Curl predicador (barra)" in first("preacher curl", 3))
+        assertEquals(emptyList<String>(), first("zzzzqqqq"))
+    }
+
+    @Test fun `spicing up swaps one or two exercises for others of the same muscle`() {
+        val all = app.gymtracker.data.seedExercises
+        val byId = all.associateBy { it.id }
+        val template = Workout(7, Kind.TEMPLATE, "Todo", exercises = all.filter { it.id % 20 == 1L }.mapIndexed { i, e ->
+            ExerciseEntry(i + 1L, e.id, sets = listOf(SetEntry(100L + i, weight = 40.0, reps = 8), SetEntry(200L + i, weight = 40.0, reps = 6)))
+        })
+        val counts = (1..200).map { seed ->
+            val spiced = template.spicedUp(all, kotlin.random.Random(seed))
+            assertEquals(template.exercises.size, spiced.exercises.map { it.exerciseId }.distinct().size)
+            val changed = template.exercises.zip(spiced.exercises).filter { (a, b) -> a.exerciseId != b.exerciseId }
+            for ((a, b) in changed) {
+                assertEquals(byId.getValue(a.exerciseId).bodyPart, byId.getValue(b.exerciseId).bodyPart)
+                assertEquals(byId.getValue(a.exerciseId).category.fields, byId.getValue(b.exerciseId).category.fields)
+                assertEquals(listOf(8, 6), b.sets.map { it.reps })
+                assertTrue(b.sets.all { it.weight == null })
+            }
+            changed.size
+        }
+        assertEquals(setOf(1, 2), counts.toSet())
+        val alone = template.copy(exercises = template.exercises.take(1))
+        assertEquals(alone, alone.spicedUp(listOf(byId.getValue(alone.exercises[0].exerciseId))))
+    }
+
+    @Test fun `a random routine covers what its day is for, big lifts first`() {
+        val all = app.gymtracker.data.seedExercises
+        val byId = all.associateBy { it.id }
+        val days = mapOf(
+            "Empuje" to setOf(BodyPart.CHEST, BodyPart.SHOULDERS, BodyPart.TRICEPS),
+            "Pull" to setOf(BodyPart.BACK, BodyPart.SHOULDERS, BodyPart.BICEPS),
+            "Pierna" to setOf(BodyPart.QUADS, BodyPart.HAMSTRINGS, BodyPart.CALVES),
+            "Cuerpo entero A" to setOf(BodyPart.QUADS, BodyPart.CHEST, BodyPart.BACK, BodyPart.SHOULDERS, BodyPart.CORE),
+            "Full body B" to setOf(BodyPart.SHOULDERS, BodyPart.BACK, BodyPart.QUADS),
+            "Cardio" to setOf(BodyPart.CARDIO),
+        )
+        for ((name, parts) in days) {
+            val template = Workout(3, Kind.TEMPLATE, name)
+            assertTrue(app.gymtracker.data.canRandomize(template))
+            val made = (1..100).map { app.gymtracker.data.randomized(template, all, kotlin.random.Random(it)) }
+            assertTrue(name, made.map { w -> w.exercises.map { it.exerciseId } }.distinct().size > 10)
+            for (w in made) {
+                val ids = w.exercises.map { it.exerciseId }
+                assertEquals(ids.distinct(), ids)
+                assertTrue(name, ids.map { byId.getValue(it).bodyPart }.toSet().containsAll(parts))
+                assertTrue(w.exercises.flatMap { it.sets }.all { (it.reps != null) != (it.seconds != null) && it.weight == null })
+                val reps = w.exercises.map { it.sets[0].reps ?: 0 }
+                assertTrue(reps.first() <= reps.last())
+            }
+        }
+        assertFalse(app.gymtracker.data.canRandomize(Workout(4, Kind.TEMPLATE, "La mía")))
     }
 }

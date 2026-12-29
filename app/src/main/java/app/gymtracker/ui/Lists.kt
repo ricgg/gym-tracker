@@ -19,6 +19,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gymtracker.data.canRandomize
+import app.gymtracker.data.randomized
 import app.gymtracker.domain.*
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -86,6 +88,58 @@ private fun FolderTitle(name: String, count: Int, onRename: (() -> Unit)? = null
     }
 }
 
+/** What a template holds before starting it: as it is, or with an exercise or two changed just for today. */
+@Composable
+private fun TemplateDialog(template: Workout, exercises: Map<Long, Exercise>, onDismiss: () -> Unit, onEdit: () -> Unit, onStart: (Workout) -> Unit) {
+    var today by remember { mutableStateOf(template) }
+    fun spice() { repeat(8) { val next = template.spicedUp(exercises.values); if (next != today) { today = next; return } } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(template.name) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (template.note.isNotEmpty()) Text(template.note, Modifier.padding(bottom = 8.dp))
+                today.exercises.forEach { now ->
+                    val before = template.exercises.firstOrNull { it.uid == now.uid }
+                    val name = exercises[now.exerciseId]?.name.orEmpty()
+                    if (now == before) Text("${now.sets.size} × $name", Modifier.padding(vertical = 4.dp))
+                    else Column(Modifier.padding(vertical = 4.dp)) {
+                        Text("${now.sets.size} × $name", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        val set = now.sets.firstOrNull()
+                        val old = before?.let { exercises[it.exerciseId]?.name }
+                        when {
+                            old != null -> Muted(t("En vez de $old", "Instead of $old"))
+                            set?.reps != null -> Muted(t("${set.reps} repeticiones", "${set.reps} reps"))
+                            set?.seconds != null -> Muted("${set.seconds / 60} min")
+                        }
+                    }
+                }
+                if (today != template) Muted(t("Solo para hoy: la plantilla no cambia.", "Just for today: the template stays the same."), Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val wide = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                Button({ onStart(today) }, wide, shape = MaterialTheme.shapes.small) { Text(t("Empezar", "Start")) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val half = Modifier.weight(1f).heightIn(min = 50.dp)
+                    val tight = PaddingValues(horizontal = 8.dp)
+                    if (canRandomize(template)) FilledTonalButton({ today = randomized(template, exercises.values) }, half, shape = MaterialTheme.shapes.small, contentPadding = tight) {
+                        Icon(Icons.Default.Shuffle, null, Modifier.size(20.dp))
+                        Text(t("Aleatoria", "Randomize"), Modifier.padding(start = 6.dp), maxLines = 1)
+                    }
+                    FilledTonalButton(::spice, half, enabled = template.exercises.isNotEmpty(), shape = MaterialTheme.shapes.small, contentPadding = tight) {
+                        Icon(Icons.Default.LocalFireDepartment, null, Modifier.size(20.dp))
+                        Text(t("Darle chispa", "Spice up"), Modifier.padding(start = 6.dp), maxLines = 1)
+                    }
+                }
+                if (today == template) TextButton(onEdit, wide, shape = MaterialTheme.shapes.small) { Text(t("Editar", "Edit")) }
+                else TextButton({ today = template }, wide, shape = MaterialTheme.shapes.small) { Text(t("Volver a la plantilla", "Back to the template")) }
+            }
+        },
+    )
+}
+
 @Composable
 private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Workout) -> Unit) {
     val app = LocalApp.current
@@ -116,18 +170,7 @@ private fun TemplateCard(template: Workout, folders: List<Folder>, onStart: (Wor
         Spacer(Modifier.height(8.dp))
         Muted(if (last == null) t("Sin hacer todavía", "Not done yet") else t("Última vez: ${millisText(last.startedAt, "d MMM yyyy")}", "Last time: ${millisText(last.startedAt, "d MMM yyyy")}"))
     }
-    if (open) AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(template.name) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (template.note.isNotEmpty()) Text(template.note, Modifier.padding(bottom = 8.dp))
-                lines.forEach { Text(it, Modifier.padding(vertical = 4.dp)) }
-            }
-        },
-        confirmButton = { Button({ open = false; onStart(template) }, shape = MaterialTheme.shapes.small) { Text(t("Empezar", "Start")) } },
-        dismissButton = { TextButton({ open = false; nav.go(Screen.Edit(template)) }) { Text(t("Editar", "Edit")) } },
-    )
+    if (open) TemplateDialog(template, exercises, { open = false }, { open = false; nav.go(Screen.Edit(template)) }) { open = false; onStart(it) }
     when (dialog) {
         "icon" -> BadgeDialog(template.icon, template.color, { dialog = null }) { icon, color -> app.store.run { save(template.copy(icon = icon, color = color)) } }
         "delete" -> Confirm(t("¿Eliminar «${template.name}»?", "Delete “${template.name}”?"), t("Los entrenamientos que hiciste con ella se conservan.", "The workouts you did with it are kept."), t("Eliminar", "Delete"), danger = true, { dialog = null }) { app.store.run { deleteWorkout(template.id) } }

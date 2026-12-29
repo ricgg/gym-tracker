@@ -101,7 +101,7 @@ data class Backup(
 private const val FIRST_CUSTOM_ID = 10_000L
 
 /** Goes up when `Seed.kt` gains something that installed apps should get too: see `addNewExamples`. */
-private const val SEED_VERSION = 5
+private const val SEED_VERSION = 6
 
 val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
@@ -162,12 +162,28 @@ class Store(context: Context, private val scope: CoroutineScope) {
     private suspend fun addNewExamples() = db.withTransaction {
         val used = (dao.workouts(Kind.DONE.name).first().map(::workout) + listOfNotNull(dao.active()?.let(::workout))).flatMap { w -> w.exercises.map { it.exerciseId } }.toSet()
         val exercises = dao.exercises().first().map { json.decodeFromString<Exercise>(it.body).copy(id = it.id) }.associateBy { it.id }
+        val byEnglish = englishNames.entries.associate { it.value to it.key }
         for (seed in seedExercises) {
             val old = exercises[seed.id]
+            // Whoever imported one of these from Strong already has it, with its history: it only needs its own drawing.
+            val theirs = if (old == null) exercises.values.firstOrNull { it.custom && it.name in setOf(seed.name, englishNames[seed.id]) } else null
+            if (theirs != null) { dao.put(row(theirs.copy(drawing = seed.id, instructions = theirs.instructions.ifEmpty { seed.instructions }))); continue }
             val stale = old != null && !old.custom && old.id !in used && (old.category != seed.category || old.name in setOf("Correr al aire libre", "Escaladora"))
             val reworded = old != null && old.instructions.startsWith("Tumbado en la máquina, con las piernas sujetas") && old.instructions != seed.instructions
             if (reworded) dao.put(row(old!!.copy(instructions = seed.instructions)))
             else if (old == null || stale) dao.put(row(seed.copy(stickyNote = old?.stickyNote.orEmpty(), archived = old?.archived ?: false)))
+        }
+        if (prefsFile.getInt("seed", 1) < 6) {
+            // The iso-lateral row used to come in as the machine row with a chest pad.
+            val padded = byEnglish.getValue("Row (Machine)")
+            val free = byEnglish.getValue("Iso-Lateral Row (Machine)")
+            val moved = rematched(dao.workouts(Kind.DONE.name).first().map(::workout), padded, free)
+            moved.forEach { dao.put(row(it)) }
+            val note = exercises[padded]?.stickyNote.orEmpty()
+            if (moved.isNotEmpty() && note.isNotEmpty()) {
+                dao.put(row(exercises.getValue(padded).copy(stickyNote = "")))
+                dao.put(row(seedExercises.first { it.id == free }.copy(stickyNote = note)))
+            }
         }
         val folder = dao.folders().first().firstOrNull { it.name in setOf("Ejemplos", "Examples") } ?: return@withTransaction
         val existing = dao.workouts(Kind.TEMPLATE.name).first().map(::workout).filter { it.folderId == folder.id }
