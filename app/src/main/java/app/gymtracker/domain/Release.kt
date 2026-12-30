@@ -24,3 +24,8 @@ fun isNewer(version: String, installed: String): Boolean {
     }
     return false
 }
+
+/** A version put off until some moment. Only that one waits: a later one is offered at once. */
+data class PutOff(val version: String, val until: Long)
+
+fun isPutOff(version: String, putOff: PutOff, now: Long): Boolean = now < putOff.until && !isNewer(version, putOff.version)

@@ -27,12 +27,16 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.gymtracker.update.LOOK_AGAIN_MS
 import app.gymtracker.domain.HomeTab
 import app.gymtracker.domain.startTab
 import app.gymtracker.timer.OPEN_SESSION
 import app.gymtracker.ui.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -85,6 +89,14 @@ class MainActivity : ComponentActivity() {
         val app = application as GymApp
         app.rest.dropStale()
         if (savedInstanceState == null) openSession(intent)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    app.updates.checkQuietly()
+                    delay(LOOK_AGAIN_MS)
+                }
+            }
+        }
         setContent {
             val prefs by app.store.prefs.collectAsStateWithLifecycle()
             val dark = isDark(prefs.dark)

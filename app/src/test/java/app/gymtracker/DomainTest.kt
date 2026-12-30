@@ -468,4 +468,13 @@ class StrongImportTest {
         assertEquals(points.take(2), points.take(2).within(ChartRange.WEEK))
         assertEquals(emptyList<Point>(), emptyList<Point>().within(ChartRange.WEEK))
     }
+
+    @Test
+    fun `putting a version off silences that one for a while, not the next`() {
+        val putOff = PutOff("0.2.1", until = 1000)
+        assertTrue(isPutOff("0.2.1", putOff, now = 999))
+        assertFalse(isPutOff("0.2.1", putOff, now = 1000))
+        assertFalse(isPutOff("0.2.2", putOff, now = 999))
+        assertFalse(isPutOff("0.2.1", PutOff("", 0), now = 999))
+    }
 }

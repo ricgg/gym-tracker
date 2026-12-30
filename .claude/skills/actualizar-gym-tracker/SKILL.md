@@ -33,7 +33,7 @@ Número: el último sube para arreglos (0.3.1) y el del medio para novedades (0.
 
 ## 4. En el móvil
 
-Al abrir la app sale el aviso; a mano está en Ajustes → Buscar actualizaciones. La primera vez, Android pide permitir que Gym Tracker instale aplicaciones. En un Samsung, el **Bloqueador automático** lo impide: hay que apagarlo para actualizar y volver a encenderlo después.
+Al abrir la app sale el aviso (mira en cada apertura, como mucho cada dos minutos, y cada cuarto de hora si sigue abierta; con un entrenamiento en curso espera a que acabe). **Posponer** calla un día esa versión, no las siguientes; a mano está en Ajustes → Buscar actualizaciones. La primera vez, Android pide permitir que Gym Tracker instale aplicaciones. En un Samsung, el **Bloqueador automático** lo impide: hay que apagarlo para actualizar y volver a encenderlo después.
 
 Sin publicar, por cable: `./gradlew assembleRelease` y `adb install -r app/build/outputs/apk/release/app-release.apk`.
 

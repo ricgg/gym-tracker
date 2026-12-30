@@ -19,7 +19,7 @@ fun UpdateDialog(training: Boolean) {
     val state by updates.state.collectAsStateWithLifecycle()
     when (val now = state) {
         is UpdateState.Available -> if (now.asked || !training) AlertDialog(
-            onDismissRequest = updates::postpone,
+            onDismissRequest = updates::close,
             title = { Text(t("Hay una versión nueva: ${now.release.version}", "New version: ${now.release.version}")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -29,7 +29,7 @@ fun UpdateDialog(training: Boolean) {
                 }
             },
             confirmButton = { Button({ updates.install(now.release) }, shape = MaterialTheme.shapes.small) { Text(t("Actualizar", "Update")) } },
-            dismissButton = { TextButton(updates::postpone) { Text(t("Posponer", "Later")) } },
+            dismissButton = { TextButton({ updates.postpone(now.release) }) { Text(t("Posponer", "Later")) } },
         )
         is UpdateState.Downloading -> AlertDialog(
             onDismissRequest = {},

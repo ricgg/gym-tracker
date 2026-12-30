@@ -8,8 +8,10 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import app.gymtracker.BuildConfig
 import app.gymtracker.GymApp
+import app.gymtracker.domain.PutOff
 import app.gymtracker.domain.Release
 import app.gymtracker.domain.isNewer
+import app.gymtracker.domain.isPutOff
 import app.gymtracker.domain.readRelease
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +22,11 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val HOUR = 3_600_000L
+private const val MINUTE = 60_000L
+private const val DAY = 24 * 60 * MINUTE
+
+/** How often it looks again while the app stays open. */
+const val LOOK_AGAIN_MS = 15 * MINUTE
 
 sealed interface UpdateState {
     data object Idle : UpdateState
@@ -40,13 +46,13 @@ class Updates(private val app: GymApp, private val scope: CoroutineScope) {
     val state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     private val memory = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private var installerOpen = false
+    private var checkedAt = 0L
     private val busy get() = state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading }
 
-    /** On opening the app: every few hours at most, and not until tomorrow if it was put off. */
+    /** On opening the app. GitHub answers 60 times an hour, so going in and out of the app doesn't ask each time. */
     fun checkQuietly() {
-        val now = System.currentTimeMillis()
         if (!app.store.prefs.value.checkUpdates || busy || state.value is UpdateState.Available) return
-        if (now < memory.getLong("postponed", 0) || now - memory.getLong("checked", 0) in 0 until 6 * HOUR) return
+        if (System.currentTimeMillis() - checkedAt in 0 until 2 * MINUTE) return
         check(asked = false)
     }
 
@@ -56,18 +62,24 @@ class Updates(private val app: GymApp, private val scope: CoroutineScope) {
         scope.launch {
             state.value = try {
                 val release = withContext(Dispatchers.IO) { readRelease(open(BuildConfig.UPDATES_URL).inputStream.bufferedReader().use { it.readText() }) }
-                memory.edit().putLong("checked", System.currentTimeMillis()).apply()
-                if (release != null && isNewer(release.version, BuildConfig.VERSION_NAME)) UpdateState.Available(release, asked) else if (asked) UpdateState.UpToDate else UpdateState.Idle
+                val now = System.currentTimeMillis()
+                checkedAt = now
+                val putOff = PutOff(memory.getString("putOffVersion", null).orEmpty(), memory.getLong("putOffUntil", 0))
+                if (release != null && isNewer(release.version, BuildConfig.VERSION_NAME) && (asked || !isPutOff(release.version, putOff, now))) UpdateState.Available(release, asked) else if (asked) UpdateState.UpToDate else UpdateState.Idle
             } catch (_: Exception) {
                 if (asked) UpdateState.NoConnection else UpdateState.Idle
             }
         }
     }
 
-    fun postpone() {
-        memory.edit().putLong("postponed", System.currentTimeMillis() + 24 * HOUR).apply()
-        state.value = UpdateState.Idle
+    /** Until tomorrow, for this version only. */
+    fun postpone(release: Release) {
+        memory.edit().putString("putOffVersion", release.version).putLong("putOffUntil", System.currentTimeMillis() + DAY).apply()
+        close()
     }
+
+    /** Closed without choosing: it comes back the next time the app is opened. */
+    fun close() { state.value = UpdateState.Idle }
 
     fun install(release: Release) {
         if (busy) return
