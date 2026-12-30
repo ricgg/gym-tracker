@@ -428,7 +428,7 @@ fun SettingsScreen() {
             Section(t("Entrenamiento", "Workout"))
             SwitchRow(t("Descanso automático", "Automatic rest"), t("Empieza al marcar una serie", "Starts when you tick a set"), prefs.autoRest) { on -> app.store.setPrefs { it.copy(autoRest = on) } }
             SwitchRow(t("Pantalla encendida", "Keep screen on"), t("Mientras la sesión está abierta", "While the workout is open"), prefs.keepScreenOn) { on -> app.store.setPrefs { it.copy(keepScreenOn = on) } }
-            SwitchRow(t("Efectos de sonido", "Sound effects"), t("Al terminar un entrenamiento, con el volumen multimedia", "When you finish a workout, at media volume"), prefs.sounds) { on -> app.store.setPrefs { it.copy(sounds = on) } }
+            SwitchRow(t("Efectos de sonido", "Sound effects"), t("Al marcar series, en el descanso y al terminar, con el volumen multimedia", "When you tick sets, during rests and when you finish, at media volume"), prefs.sounds) { on -> app.store.setPrefs { it.copy(sounds = on) } }
             SwitchRow(t("Confirmar al eliminar series", "Confirm before deleting sets"), null, prefs.confirmDeleteSet) { on -> app.store.setPrefs { it.copy(confirmDeleteSet = on) } }
             Option(t("Serie anterior", "Previous set"), if (prefs.previousFromTemplate) t("Misma plantilla", "Same template") else t("Cualquier entrenamiento", "Any workout")) { dialog = "previous" }
             Option(t("Discos disponibles", "Available plates"), prefs.plates.joinToString(" · ") { formatNumber(it) }) { dialog = "plates" }

@@ -23,6 +23,8 @@ class GymApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     lateinit var store: Store
         private set
+    lateinit var sounds: Sounds
+        private set
     lateinit var rest: RestTimer
         private set
     lateinit var updates: Updates
@@ -31,7 +33,8 @@ class GymApp : Application() {
     override fun onCreate() {
         super.onCreate()
         store = Store(this, scope)
-        rest = RestTimer(this)
+        sounds = Sounds(this) { store.prefs.value.sounds }
+        rest = RestTimer(this, sounds)
         updates = Updates(this, scope)
         scope.launch {
             // Also redraws the widget when a weight is saved, changed or restored in the app.

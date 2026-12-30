@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gymtracker.R
 import app.gymtracker.domain.*
 import java.time.Instant
 import java.time.ZoneId
@@ -262,7 +263,6 @@ fun SummaryScreen(id: Long) {
     val history by app.store.history.collectAsStateWithLifecycle()
     val templates by app.store.templates.collectAsStateWithLifecycle()
     val workout = history.firstOrNull { it.id == id }
-    val context = LocalContext.current
     var asked by remember { mutableStateOf(false) }
     val fresh = remember { nav.celebrated != id }
     // The question about the template waits until the party has been seen.
@@ -270,7 +270,7 @@ fun SummaryScreen(id: Long) {
     LaunchedEffect(id) {
         if (!fresh) return@LaunchedEffect
         nav.celebrated = id
-        if (app.store.prefs.value.sounds) playChime(context)
+        app.sounds.play(R.raw.chime)
         kotlinx.coroutines.delay(CELEBRATION_MS)
         settled = true
     }

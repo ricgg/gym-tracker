@@ -1,8 +1,5 @@
 package app.gymtracker.ui
 
-import android.content.Context
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -18,7 +15,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
-import app.gymtracker.R
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -27,14 +23,6 @@ import kotlin.random.Random
 
 const val CELEBRATION_MS = 2600L
 private val Gold = Color(0xFFF8C630)
-
-/** Through the media volume, as a silenced phone would otherwise swallow it; there is a setting to turn it off. */
-fun playChime(context: Context) {
-    val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-    val player = MediaPlayer.create(context.applicationContext, R.raw.chime, attributes, 0) ?: return
-    player.setOnCompletionListener { it.release() }
-    player.start()
-}
 
 /** Three stars that pop in one after another. */
 @Composable

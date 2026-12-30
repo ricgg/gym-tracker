@@ -9,4 +9,4 @@ The app's own code is under the MIT licence (`LICENSE`). It uses these projects,
 
 The texts of these licences are at https://www.apache.org/licenses/LICENSE-2.0, https://opensource.org/license/mit and https://opensource.org/license/isc-license-txt.
 
-The exercise drawings, their movements, the instructions and the chime were made for this project.
+The exercise drawings, their movements, the instructions and the sounds were made for this project.

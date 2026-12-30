@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gymtracker.R
 import app.gymtracker.domain.*
 import app.gymtracker.timer.Rest
 
@@ -119,6 +120,7 @@ fun Editor(workout: Workout, onChange: (Workout) -> Unit, header: LazyListScope.
             return
         }
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (live) app.sounds.play(R.raw.tick)
         val next = latest.editSet(set.uid) { filled.copy(done = true) }
         update(next)
         if (focus?.setUid == set.uid) focus = null

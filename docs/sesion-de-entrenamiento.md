@@ -10,7 +10,7 @@ Estudio de una sesión real hecha en Strong para Android el 28 de diciembre de 2
 | Menú de la sesión: nombre, inicio y fin, nota | Igual |
 | Tabla por ejercicio: serie, anterior, kg, reps y marca | Igual; al tocar "anterior" se copian sus valores |
 | Tipos de serie: calentamiento (W), decreciente (D), fallo (F), con ayuda | Igual |
-| Descanso bajo cada serie; al marcarla empieza la cuenta atrás | Igual |
+| Descanso bajo cada serie; al marcarla empieza la cuenta atrás | Igual, con un "ting" al marcarla, un golpe seco en 3, 2 y 1 y otro "ting" al acabar (`tools/sounds.py`) |
 | Al empezar el descanso, su línea se ensancha en una barra que se vacía; al acabar se comprime en verde, junto a la serie hecha | Igual, animado |
 | Si el descanso acaba con sus controles abiertos, pasa a la serie siguiente con el teclado listo | Igual |
 | Una serie nueva sugiere en gris los valores de la anterior | Igual |

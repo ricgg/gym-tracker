@@ -23,6 +23,7 @@ import androidx.core.app.NotificationManagerCompat
 import app.gymtracker.GymApp
 import app.gymtracker.MainActivity
 import app.gymtracker.R
+import app.gymtracker.Sounds
 import app.gymtracker.data.json
 import app.gymtracker.domain.formatClock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,9 +39,9 @@ const val OPEN_SESSION = "app.gymtracker.OPEN_SESSION"
 private const val ONGOING = 1
 private const val FINISHED = 2
 private const val CHANNEL_SESSION = "session"
-private const val CHANNEL_REST = "rest_over_2"
+private const val CHANNEL_REST = "rest_over_3"
 
-/** One pulse at 3, 2 and 1 seconds left; a longer one when it ends. */
+/** One pulse at 3, 2 and 1 seconds left, each with its knock in `R.raw.countdown`; a longer one when it ends. */
 const val COUNTDOWN_MS = 3000L
 private val COUNTDOWN = longArrayOf(0, 350, 650, 350, 650, 350)
 private val OVER = longArrayOf(0, 700, 150, 300)
@@ -51,7 +52,7 @@ private val OVER = longArrayOf(0, 700, 150, 300)
  * Android may hold an alarm set a few seconds ahead, so while the app is alive a
  * handler does the same on time and the alarm then finds nothing left to do.
  */
-class RestTimer(private val context: Context) {
+class RestTimer(private val context: Context, private val sounds: Sounds) {
     private val file = context.getSharedPreferences("rest", Context.MODE_PRIVATE)
     private val alarms = context.getSystemService(AlarmManager::class.java)
     val current = MutableStateFlow(
@@ -67,10 +68,12 @@ class RestTimer(private val context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_SESSION, t("Entrenamiento en curso", "Workout in progress"), NotificationManager.IMPORTANCE_LOW))
         manager.createNotificationChannel(NotificationChannel(CHANNEL_REST, t("Fin del descanso", "Rest over"), NotificationManager.IMPORTANCE_HIGH).apply {
-            // The timer vibrates by itself, so that it also does with the phone on silent.
+            // The timer vibrates and sounds by itself, so that it also does with the phone on silent.
             enableVibration(false)
+            setSound(null, null)
         })
         manager.deleteNotificationChannel("rest_over")
+        manager.deleteNotificationChannel("rest_over_2")
     }
 
     fun start(setUid: Long, seconds: Int, next: String, work: Boolean = false) =
@@ -94,6 +97,7 @@ class RestTimer(private val context: Context) {
         val rest = current.value ?: return
         set(null)
         vibrate(OVER)
+        sounds.play(R.raw.rest_over)
         val builder = NotificationCompat.Builder(context, CHANNEL_REST).setSmallIcon(R.drawable.ic_dumbbell)
             .setContentTitle(if (rest.work) t("¡Tiempo cumplido!", "Time's up!") else t("Descanso terminado", "Rest over")).setContentText(rest.next.ifEmpty { t("A por la siguiente serie", "On to the next set") })
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -107,6 +111,7 @@ class RestTimer(private val context: Context) {
         if (rest.pausedLeft != null || left < COUNTDOWN_MS / 2 || counted == rest.endsAt) return
         counted = rest.endsAt
         vibrate(COUNTDOWN)
+        sounds.play(R.raw.countdown)
     }
 
     /** As an alarm: Android ignores any other kind from an app that isn't on screen. */
@@ -143,6 +148,7 @@ class RestTimer(private val context: Context) {
         alarms.cancel(count)
         handler.removeCallbacksAndMessages(null)
         vibrator.cancel()
+        sounds.stop(R.raw.countdown)
         if (rest != null) {
             NotificationManagerCompat.from(context).cancel(FINISHED)
             if (rest.pausedLeft == null) {
